@@ -6,13 +6,11 @@
 docker-compose.yml
 .dockerignore
 .gitignore
-.goreleaser.yml
 Dockerfile
 
 # Documentation and license
 docs
 README.md
-README_CN.md
 LICENSE
 
 # Runtime data folders (should be mounted as volumes)
@@ -39,3 +37,7 @@ bin
 .bmad
 _bmad
 _bmad-output
+
+# Local build outputs
+/cli-proxy-api
+/proxyapi

@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	runtimeexecutor "github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	runtimeexecutor "github.com/raflymhd101/ProxyAPI/internal/runtime/executor"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 type serviceTestPluginExecutor struct{}

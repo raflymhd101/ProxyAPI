@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	cliproxyauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestCodexWebsocketsExecutor_CloseAllReleasesSessions(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	internallogging "github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
+	internallogging "github.com/raflymhd101/ProxyAPI/internal/logging"
 )
 
 func bindIssue9316FileSnapshot(t *testing.T, path string, raw []byte, auth *Auth) *Auth {

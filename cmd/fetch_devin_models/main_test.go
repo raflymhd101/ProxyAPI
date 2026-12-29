@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

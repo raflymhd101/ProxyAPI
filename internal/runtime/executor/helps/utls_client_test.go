@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/raflymhd101/ProxyAPI/internal/httpwire"
+	cliproxyauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 	tls "github.com/refraction-networking/utls"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/httpwire"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
 type utlsClientRoundTripFunc func(*http.Request) (*http.Response, error)

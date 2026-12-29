@@ -8,8 +8,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator/builtin"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
+	_ "github.com/raflymhd101/ProxyAPI/sdk/translator/builtin"
 )
 
 func TestIssue7000AntigravityClaudeStructuredOutputUsesPromptAndAutoTools(t *testing.T) {

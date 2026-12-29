@@ -9,8 +9,8 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	translatorcommon "github.com/raflymhd101/ProxyAPI/internal/translator/common"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
 )
 
 type interactionsToClaudeStreamState struct {

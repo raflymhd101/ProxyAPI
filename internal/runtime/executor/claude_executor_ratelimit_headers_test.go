@@ -12,14 +12,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	sdkhandlers "github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	claudehandlers "github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers/claude"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	sdkhandlers "github.com/raflymhd101/ProxyAPI/sdk/api/handlers"
+	claudehandlers "github.com/raflymhd101/ProxyAPI/sdk/api/handlers/claude"
+	cliproxyauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	sdkconfig "github.com/raflymhd101/ProxyAPI/sdk/config"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 func TestClaudeRateLimitError_HeadersFiltersToAnthropicRatelimit(t *testing.T) {

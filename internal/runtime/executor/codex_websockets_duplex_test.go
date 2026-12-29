@@ -13,11 +13,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	core "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	cliproxyauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	core "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	coreusage "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/usage"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 func TestCodexWebsocketContinuationUsageEffort(t *testing.T) {

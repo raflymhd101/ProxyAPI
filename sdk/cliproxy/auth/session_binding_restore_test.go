@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	"github.com/raflymhd101/ProxyAPI/sdk/pluginapi"
 )
 
 type persistedRestoreRecord struct {

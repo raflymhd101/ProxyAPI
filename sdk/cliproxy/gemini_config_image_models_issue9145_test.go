@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 func TestBuildGeminiConfigModelsInheritsStaticImageModalities_Issue9145(t *testing.T) {

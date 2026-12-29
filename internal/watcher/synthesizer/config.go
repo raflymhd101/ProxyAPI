@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/diff"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/credentials"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/constant"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	"github.com/raflymhd101/ProxyAPI/internal/watcher/diff"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/credentials"
 )
 
 // ConfigSynthesizer generates Auth entries from configuration API keys.

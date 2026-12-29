@@ -14,8 +14,8 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
 )
 
 const (

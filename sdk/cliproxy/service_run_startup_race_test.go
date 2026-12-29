@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	internalregistry "github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	internalregistry "github.com/raflymhd101/ProxyAPI/internal/registry"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestRegisterModelsForAuthBatch_ConsistentConfigSnapshotAcrossConcurrentCommit_Issue6583(t *testing.T) {

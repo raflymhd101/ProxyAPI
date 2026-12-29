@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	cliproxysession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	cliproxysession "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/session"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 func TestFillFirstSelectorPick_Deterministic(t *testing.T) {

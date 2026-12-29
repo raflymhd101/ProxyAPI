@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/googleultra"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/claude"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/codex"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/googleultra"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 const (

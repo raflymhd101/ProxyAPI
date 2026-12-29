@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	translatorcommon "github.com/raflymhd101/ProxyAPI/internal/translator/common"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 func TestVisiblePublicCommentaryPreservesReasoningAndFinalAnswer(t *testing.T) {

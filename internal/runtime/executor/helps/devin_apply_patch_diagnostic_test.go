@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	applypatch "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/apply-patch"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
+	applypatch "github.com/raflymhd101/ProxyAPI/internal/client/codex/apply-patch"
+	"github.com/raflymhd101/ProxyAPI/internal/translator/common"
 )
 
 const devinDiagnosticPatchRequest = `{"tools":[{"type":"custom","name":"apply_patch"},{"type":"function","name":"shell"}]}`

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 func TestRestoreCooldownStatesReconcilesPublishedForceBeforeSelection(t *testing.T) {

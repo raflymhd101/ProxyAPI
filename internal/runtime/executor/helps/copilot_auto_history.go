@@ -13,9 +13,9 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	"github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 type copilotAutoResponse struct {

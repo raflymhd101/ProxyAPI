@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	internallogging "github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	baseauth "github.com/raflymhd101/ProxyAPI/internal/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/codex"
+	internalconfig "github.com/raflymhd101/ProxyAPI/internal/config"
+	internallogging "github.com/raflymhd101/ProxyAPI/internal/logging"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
 	log "github.com/sirupsen/logrus"
 )
 

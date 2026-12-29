@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	internalconfig "github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 func TestManager_RegisterCanonicalizesThinkingSuffixModelStates(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
+	internalconfig "github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/home"
 	log "github.com/sirupsen/logrus"
 )
 

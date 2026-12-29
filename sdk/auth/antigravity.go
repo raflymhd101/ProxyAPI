@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/browser"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
+	"github.com/raflymhd101/ProxyAPI/internal/browser"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/misc"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 	log "github.com/sirupsen/logrus"
 )
 

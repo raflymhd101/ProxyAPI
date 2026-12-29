@@ -5,15 +5,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/modelconfig"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	modelmetadata "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/metadata"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/publication"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/constant"
+	"github.com/raflymhd101/ProxyAPI/internal/modelconfig"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	sdkAuth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	modelmetadata "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/modelcatalog/metadata"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/modelcatalog/publication"
 )
 
 // registerModelsForAuth (re)binds provider models in the global registry using the core auth ID as client identifier.

@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	internalsignature "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
+	"github.com/raflymhd101/ProxyAPI/internal/cache"
+	internalsignature "github.com/raflymhd101/ProxyAPI/internal/signature"
 )
 
 type jsonObjectMember struct {

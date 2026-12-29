@@ -2,7 +2,7 @@ package auth
 
 import (
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
 )
 
 // AntigravityQuotaSummaryURLs returns the default Cloud Code quota endpoints

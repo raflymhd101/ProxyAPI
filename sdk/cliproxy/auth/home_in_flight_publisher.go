@@ -8,9 +8,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/MoeForge/moego/json"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
+	internalconfig "github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/home"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executionregistry"
 	log "github.com/sirupsen/logrus"
 )
 

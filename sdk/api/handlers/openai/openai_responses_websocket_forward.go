@@ -14,12 +14,12 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	"github.com/raflymhd101/ProxyAPI/internal/clienterror"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	"github.com/raflymhd101/ProxyAPI/sdk/api/handlers"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
 	log "github.com/sirupsen/logrus"
 )
 

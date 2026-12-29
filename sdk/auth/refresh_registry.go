@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/googleultra"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/googleultra"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	cliproxyauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 // GrantRefreshResult distinguishes an unsupported grant, a skipped check and

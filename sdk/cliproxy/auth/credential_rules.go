@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/clienterror"
+	coreusage "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/usage"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 // CredentialCooldowns captures independent model and account cooldown layers for persistence.

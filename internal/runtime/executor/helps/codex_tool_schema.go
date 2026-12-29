@@ -4,8 +4,8 @@ import (
 	"net/http"
 
 	"github.com/MoeForge/moego/ojson"
-	toolschema "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/tool-schema"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	toolschema "github.com/raflymhd101/ProxyAPI/internal/client/codex/tool-schema"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 func codexExtraUserAgents(cfg *config.Config) []string {

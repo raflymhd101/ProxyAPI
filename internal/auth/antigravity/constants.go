@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/auth/antigravityhttp"
+	"github.com/raflymhd101/ProxyAPI/sdk/auth/antigravityhttp"
 )
 
 // OAuth client credentials and configuration

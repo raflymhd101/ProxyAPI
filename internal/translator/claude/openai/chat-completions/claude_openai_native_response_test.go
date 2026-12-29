@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
 )
 
 func TestConvertClaudeResponseToOpenAINonStream_NativeMessagesJSON(t *testing.T) {

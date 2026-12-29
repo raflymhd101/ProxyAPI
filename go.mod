@@ -1,4 +1,4 @@
-module github.com/router-for-me/CLIProxyAPI/v8
+module github.com/raflymhd101/ProxyAPI
 
 go 1.26.10
 

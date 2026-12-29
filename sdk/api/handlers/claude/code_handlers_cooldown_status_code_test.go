@@ -16,14 +16,14 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	internalconfig "github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/sdk/api/handlers"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executionregistry"
+	coreexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	sdkconfig "github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 func TestClaudeCooldownStatusCode_WriteErrorAndCommittedStream(t *testing.T) {

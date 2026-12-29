@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"github.com/raflymhd101/ProxyAPI/sdk/pluginapi"
 )
 
 type mockModelListInterceptorHost struct {

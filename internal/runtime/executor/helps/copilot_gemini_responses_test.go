@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/openai/gemini"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	_ "github.com/raflymhd101/ProxyAPI/internal/translator/openai/gemini"
+	"github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 func TestCopilotGeminiTranslatorIsolation(t *testing.T) {

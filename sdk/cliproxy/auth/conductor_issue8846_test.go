@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	cliproxysession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	cliproxysession "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/session"
 )
 
 func TestIssue8846_RecordRefreshFailure_TOSViolationInvalidatesWeightedAndProjectsDisabled(t *testing.T) {

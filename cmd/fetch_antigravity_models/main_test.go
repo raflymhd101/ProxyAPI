@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	sdkauth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestV1AlphaExportRequiresIndependentBearer(t *testing.T) {

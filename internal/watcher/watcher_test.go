@@ -14,12 +14,12 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/fsnotify/fsnotify"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/diff"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/synthesizer"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/redisqueue"
+	"github.com/raflymhd101/ProxyAPI/internal/watcher/diff"
+	"github.com/raflymhd101/ProxyAPI/internal/watcher/synthesizer"
+	sdkAuth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 	"gopkg.in/yaml.v3"
 )
 

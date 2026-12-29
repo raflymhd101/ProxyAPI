@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	sdk "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestBuiltInGrantCapabilities(t *testing.T) {

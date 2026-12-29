@@ -17,13 +17,13 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
-	claudeauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
-	codexauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	baseauth "github.com/raflymhd101/ProxyAPI/internal/auth"
+	claudeauth "github.com/raflymhd101/ProxyAPI/internal/auth/claude"
+	codexauth "github.com/raflymhd101/ProxyAPI/internal/auth/codex"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	sdkauth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
 )
 
 type issue9229RoundTripFunc func(*http.Request) (*http.Response, error)

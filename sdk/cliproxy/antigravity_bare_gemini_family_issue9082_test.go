@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/api"
+	"github.com/raflymhd101/ProxyAPI/internal/runtime/executor"
+	"github.com/raflymhd101/ProxyAPI/sdk/access"
+	sdkAuth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 func TestAntigravityBareGeminiFamilyRegistrationIssue9082(t *testing.T) {

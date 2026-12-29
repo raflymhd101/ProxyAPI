@@ -1,6 +1,6 @@
 package auth
 
-import "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+import "github.com/raflymhd101/ProxyAPI/internal/config"
 
 // AntigravityAICodeScopeState distinguishes an absent legacy declaration from
 // a refusal. Malformed declarations block catalog probes but are not OAuth refusals.

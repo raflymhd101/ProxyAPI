@@ -8,11 +8,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	applypatch "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/apply-patch"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	applypatch "github.com/raflymhd101/ProxyAPI/internal/client/codex/apply-patch"
+	"github.com/raflymhd101/ProxyAPI/internal/translator/common"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	"github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 // The CLI exposes discovery to Grok as a function. The caller owns its tool

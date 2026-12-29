@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	cliproxyauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestApplyClaudeHeadersUsesMeasuredBaseline351RequestClass(t *testing.T) {

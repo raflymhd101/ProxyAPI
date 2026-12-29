@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 // ErrNotConfigured indicates that oauth.providers.google-ultra settings are incomplete or missing.

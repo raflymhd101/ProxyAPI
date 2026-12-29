@@ -11,11 +11,11 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"github.com/raflymhd101/ProxyAPI/internal/logging"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/thinking"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	"github.com/raflymhd101/ProxyAPI/sdk/pluginapi"
 )
 
 const (

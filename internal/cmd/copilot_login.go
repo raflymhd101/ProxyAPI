@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	sdkauth "github.com/raflymhd101/ProxyAPI/sdk/auth"
 	log "github.com/sirupsen/logrus"
 )
 

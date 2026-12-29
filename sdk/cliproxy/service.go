@@ -9,16 +9,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/wsrelay"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/api"
+	"github.com/raflymhd101/ProxyAPI/internal/home"
+	"github.com/raflymhd101/ProxyAPI/internal/watcher"
+	"github.com/raflymhd101/ProxyAPI/internal/wsrelay"
+	sdkaccess "github.com/raflymhd101/ProxyAPI/sdk/access"
+	sdkAuth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executionregistry"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/usage"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 // Service wraps the proxy server lifecycle so external programs can embed the CLI proxy.

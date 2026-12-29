@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	coreexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
 	"golang.org/x/net/context"
 )
 

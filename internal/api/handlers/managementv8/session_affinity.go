@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	cliproxysession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	cliproxysession "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/session"
 )
 
 // Handler serves v8-only management operations.

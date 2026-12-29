@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 // DiffOpenAICompatibility produces human-readable change descriptions.

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/logging"
+	coreusage "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/usage"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 const homeResultExecutorType = "home-result"

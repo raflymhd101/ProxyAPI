@@ -3,12 +3,13 @@
 Go 1.26+ proxy server providing OpenAI/Gemini/Claude/Codex compatible APIs with OAuth and round-robin load balancing.
 
 ## Repository
-- GitHub: https://github.com/router-for-me/CLIProxyAPI
+- GitHub: https://github.com/raflymhd101/ProxyAPI (slim fork of router-for-me/CLIProxyAPI: OAuth login + proxy only)
+- Module path: `github.com/raflymhd101/ProxyAPI`
 
 ## Commands
 ```bash
 gofmt -w . # Format (required after Go changes)
-go build -o cli-proxy-api ./cmd/server # Build
+go build -o proxyapi ./cmd/server # Build
 go run ./cmd/server # Run dev server
 go test ./... # Run all tests
 go test -v -run TestName ./path/to/pkg # Run single test
@@ -22,10 +23,14 @@ go build -o test-output ./cmd/server && rm test-output # Verify compile (REQUIRE
 - Auth material defaults under `auths/`
 - Storage backend: file-based only
 
+## Docker and CI
+- `Dockerfile` cross-compiles a static binary per target platform and runs it on `alpine:3` from `/proxyapi`
+- `.github/workflows/docker-image.yml` pushes `ghcr.io/raflymhd101/proxyapi` (linux/amd64, linux/arm64) on pushes to `main` and `v*` tags
+- `docker-compose.yml` runs that image on the VPS; only port 8317 is published
+
 ## Architecture
 - `cmd/server/` — Server entrypoint
 - `internal/api/` — Gin HTTP API (routes, middleware, modules)
-- `internal/api/modules/amp/` — Amp integration (Amp-style routes + reverse proxy)
 - `internal/thinking/` — Main thinking/reasoning pipeline. `ApplyThinking()` (apply.go) parses suffixes (`suffix.go`, suffix overrides body), normalizes config to canonical `ThinkingConfig` (`types.go`), normalizes and validates centrally (`validate.go`/`convert.go`), then applies provider-specific output via `ProviderApplier`. Do not break this "canonical representation → per-provider translation" architecture.
 - `internal/runtime/executor/` — Per-provider runtime executors (incl. Codex WebSocket)
 - `internal/translator/` — Provider protocol translators (and shared `common`)
@@ -34,14 +39,13 @@ go build -o test-output ./cmd/server && rm test-output # Verify compile (REQUIRE
 - `internal/cache/` — Request signature caching
 - `internal/watcher/` — Config hot-reload and watchers
 - `internal/wsrelay/` — WebSocket relay sessions
-- `internal/usage/` — Usage and token accounting
 - `internal/home/` — CLIProxyAPIHome control plane integration (bootstrap, RESP communication, dispatch coordination)
 - `sdk/cliproxy/` — Embeddable SDK entry (service/builder/watchers/pipeline)
 - `test/` — Cross-module integration tests
 
 ## Shared Credential and Model Management
 - For every feature or fix, identify reusable credential and model management logic, including OAuth authorization flows, credential acquisition and lifecycle, model discovery, capabilities, and credential-model eligibility.
-- Implement shared logic once and expose it through the public SDK. CLIProxyAPI must reuse the same implementation.
+- Implement shared logic once and expose it through the public SDK. The server must reuse the same implementation.
 - Keep shared rules independent of server-specific state, storage, and execution orchestration. Accept caller-provided inputs where needed.
 - Add regression tests through public SDK APIs to verify shared behavior.
 
@@ -50,7 +54,7 @@ go build -o test-output ./cmd/server && rm test-output # Verify compile (REQUIRE
 - Comments in English only
 - If editing code that already contains non-English comments, translate them to English (don’t add new non-English comments)
 - For user-visible strings, keep the existing language used in that file/area
-- New Markdown docs should be in English unless the file is explicitly language-specific (e.g. `README_CN.md`)
+- New Markdown docs should be in English unless the file is explicitly language-specific (e.g. a translated README)
 - As a rule, do not make standalone changes to `internal/translator/`. You may modify it only as part of broader changes elsewhere.
 - If a task requires changing only `internal/translator/`, run `gh repo view --json viewerPermission -q .viewerPermission` to confirm you have `WRITE`, `MAINTAIN`, or `ADMIN`. If you do, you may proceed; otherwise, file a GitHub issue including the goal, rationale, and the intended implementation code, then stop further work.
 - `internal/runtime/executor/` should contain executors and their unit tests only. Place any helper/supporting files under `internal/runtime/executor/helps/`.

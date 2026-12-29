@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 func TestBuildSensitiveWordMatcherPreservesZeroWidthSpaceDefault(t *testing.T) {

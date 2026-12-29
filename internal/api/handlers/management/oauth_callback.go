@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
+	"github.com/raflymhd101/ProxyAPI/internal/clienterror"
 	log "github.com/sirupsen/logrus"
 )
 

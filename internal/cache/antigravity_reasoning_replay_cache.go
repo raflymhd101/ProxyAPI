@@ -12,9 +12,9 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	homekv "github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	internalsignature "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	homekv "github.com/raflymhd101/ProxyAPI/internal/home"
+	internalsignature "github.com/raflymhd101/ProxyAPI/internal/signature"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
 	log "github.com/sirupsen/logrus"
 )
 

@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/metadata"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/publication"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	sdkauth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/modelcatalog/metadata"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/modelcatalog/publication"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 func TestClaudeNativeToolSearch(t *testing.T) {

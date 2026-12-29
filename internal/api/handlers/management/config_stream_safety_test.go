@@ -10,7 +10,7 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 	"golang.org/x/crypto/bcrypt"
 	textunicode "golang.org/x/text/encoding/unicode"
 )

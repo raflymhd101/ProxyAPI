@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	internalcache "github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	internalsignature "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	internalcache "github.com/raflymhd101/ProxyAPI/internal/cache"
+	internalsignature "github.com/raflymhd101/ProxyAPI/internal/signature"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 func TestAntigravityReasoningReplay_ServerSideToolSignatureNotBoundToFunctionCall(t *testing.T) {

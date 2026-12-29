@@ -20,10 +20,10 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
-	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	baseauth "github.com/raflymhd101/ProxyAPI/internal/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/codex"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	internalconfig "github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 // PostAuthHook defines a function that is called after an Auth record is created

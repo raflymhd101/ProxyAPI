@@ -25,8 +25,8 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/google/uuid"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 	"github.com/redis/go-redis/v9"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
 func TestAuthDispatchRequestIncludesCount(t *testing.T) {

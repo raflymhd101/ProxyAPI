@@ -3,7 +3,7 @@ package helps
 import (
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/usage"
 )
 
 func TestStreamUsageBufferPreservesMeasurementsAcrossObservations(t *testing.T) {

@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 	"github.com/redis/go-redis/v9"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
 func TestHeartbeatFailoverDiscoveryKeepsReachableTarget(t *testing.T) {

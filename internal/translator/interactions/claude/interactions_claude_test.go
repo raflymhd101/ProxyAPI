@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/signature/signaturetest"
-	claudeinteractions "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/claude/interactions"
-	openairesponses "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/openai/interactions/responses"
+	"github.com/raflymhd101/ProxyAPI/internal/signature/signaturetest"
+	claudeinteractions "github.com/raflymhd101/ProxyAPI/internal/translator/claude/interactions"
+	openairesponses "github.com/raflymhd101/ProxyAPI/internal/translator/openai/interactions/responses"
 )
 
 func TestConvertClaudeRequestToInteractionsMapsMessagesToolsAndStream(t *testing.T) {

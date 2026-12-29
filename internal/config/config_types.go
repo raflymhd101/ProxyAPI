@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
 )
 
 // RequestScopedErrorRule configures custom classification and handling for upstream errors.

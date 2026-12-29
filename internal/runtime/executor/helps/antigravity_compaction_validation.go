@@ -2,7 +2,7 @@ package helps
 
 import (
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
 )
 
 // AntigravityCompactionToolsSafe verifies the final tool controls without changing the payload.

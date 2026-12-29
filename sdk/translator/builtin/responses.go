@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/MoeForge/moego/ojson"
-	codexclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/codex/claude"
-	codexchat "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/codex/openai/chat-completions"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	codexclaude "github.com/raflymhd101/ProxyAPI/internal/translator/codex/claude"
+	codexchat "github.com/raflymhd101/ProxyAPI/internal/translator/codex/openai/chat-completions"
+	translatorcommon "github.com/raflymhd101/ProxyAPI/internal/translator/common"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 // NewResponsesRegistry returns translators to the standard OpenAI Responses

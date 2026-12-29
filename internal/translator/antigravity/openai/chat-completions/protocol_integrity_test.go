@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	translatorcommon "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
+	"github.com/raflymhd101/ProxyAPI/internal/signature"
+	translatorcommon "github.com/raflymhd101/ProxyAPI/internal/translator/common"
 )
 
 func TestAntigravityChatToolPairsWithRepeatedAndMissingIDs(t *testing.T) {

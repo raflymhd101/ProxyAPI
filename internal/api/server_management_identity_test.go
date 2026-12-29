@@ -8,7 +8,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
 )
 
 const (

@@ -10,12 +10,12 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 
-	. "github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	. "github.com/raflymhd101/ProxyAPI/internal/constant"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/runtime/executor/helps"
+	"github.com/raflymhd101/ProxyAPI/internal/thinking"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
 	"golang.org/x/net/context"
 )
 

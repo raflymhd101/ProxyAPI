@@ -7,8 +7,8 @@ package translator
 import (
 	"context"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 // registry holds the default translator registry instance.

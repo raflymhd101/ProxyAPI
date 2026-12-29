@@ -9,10 +9,10 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/json"
-	kimiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/kimi"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/diff"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	kimiauth "github.com/raflymhd101/ProxyAPI/internal/auth/kimi"
+	"github.com/raflymhd101/ProxyAPI/internal/watcher/diff"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 // ErrInvalidOAuthExclusions identifies a partially usable exclusion list.

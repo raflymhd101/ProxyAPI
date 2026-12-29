@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
-	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
+	"github.com/raflymhd101/ProxyAPI/internal/redisqueue"
+	coreusage "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/usage"
 )
 
 type homeResultCapture func(coreusage.Record)

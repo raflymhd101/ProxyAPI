@@ -17,10 +17,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/logging"
+	"github.com/raflymhd101/ProxyAPI/internal/runtime/executor/helps"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
 )
 
 func TestErrorLogFinalizationAvoidsLargeIntermediateAllocations(t *testing.T) {

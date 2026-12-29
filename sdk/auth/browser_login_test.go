@@ -10,8 +10,8 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/googleultra"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/googleultra"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 func TestOAuthProvidersMatchDefaultManager(t *testing.T) {

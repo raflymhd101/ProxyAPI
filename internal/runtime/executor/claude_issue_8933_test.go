@@ -8,7 +8,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	sigcompat "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
+	sigcompat "github.com/raflymhd101/ProxyAPI/internal/signature"
 )
 
 func buildCleanSingleMessageToolUsePayload(tb testing.TB, count int) []byte {

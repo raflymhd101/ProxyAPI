@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	sdkconfig "github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 func TestBuildConfigChangeDetailsCooldownStatusCode(t *testing.T) {

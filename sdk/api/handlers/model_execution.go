@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 	"golang.org/x/net/context"
 )
 

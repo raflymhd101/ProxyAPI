@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/antigravitycatalog"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/proxyutil"
+	"github.com/raflymhd101/ProxyAPI/internal/antigravitycatalog"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/proxyutil"
 	log "github.com/sirupsen/logrus"
 )
 

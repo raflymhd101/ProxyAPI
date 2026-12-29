@@ -14,14 +14,14 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
-	applypatch "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/apply-patch"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	sigcompat "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	applypatch "github.com/raflymhd101/ProxyAPI/internal/client/codex/apply-patch"
+	"github.com/raflymhd101/ProxyAPI/internal/misc"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	sigcompat "github.com/raflymhd101/ProxyAPI/internal/signature"
+	"github.com/raflymhd101/ProxyAPI/internal/thinking"
+	"github.com/raflymhd101/ProxyAPI/internal/translator/common"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 const (

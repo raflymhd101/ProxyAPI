@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
 )
 
 type stubHomeRequestLogClient struct {

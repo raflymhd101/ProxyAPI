@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
+	baseauth "github.com/raflymhd101/ProxyAPI/internal/auth"
 )
 
 // ReadSIWCSystemState reads the macOS power capabilities used by SIWC renewal.

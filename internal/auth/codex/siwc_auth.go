@@ -17,7 +17,7 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
+	baseauth "github.com/raflymhd101/ProxyAPI/internal/auth"
 	log "github.com/sirupsen/logrus"
 )
 

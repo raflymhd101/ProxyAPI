@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	internallogging "github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	coresession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
+	internallogging "github.com/raflymhd101/ProxyAPI/internal/logging"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	cliproxyexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	coresession "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/session"
 )
 
 type quotaAttemptIsolationSelector struct{}

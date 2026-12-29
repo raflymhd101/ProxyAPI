@@ -16,11 +16,11 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/kvstore"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers/openai"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	"github.com/raflymhd101/ProxyAPI/internal/kvstore"
+	"github.com/raflymhd101/ProxyAPI/sdk/api/handlers"
+	"github.com/raflymhd101/ProxyAPI/sdk/api/handlers/openai"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executionregistry"
 )
 
 type fusionHomeDispatch []byte

@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/thinking/provider/codex"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/thinking"
+	_ "github.com/raflymhd101/ProxyAPI/internal/thinking/provider/codex"
 )
 
 func TestApplyThinkingNativeResponsesValidatesEffort(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/httptransport"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/sdk/httptransport"
 )
 
 type handlerTestTransport struct {

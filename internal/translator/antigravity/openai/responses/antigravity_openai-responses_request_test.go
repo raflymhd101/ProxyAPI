@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	sigcompat "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	sigcompat "github.com/raflymhd101/ProxyAPI/internal/signature"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	sdktranslator "github.com/raflymhd101/ProxyAPI/sdk/translator"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

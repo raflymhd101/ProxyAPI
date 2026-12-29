@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/kvstore"
+	"github.com/raflymhd101/ProxyAPI/internal/kvstore"
 )
 
 func TestClaudeThreadAuthRecoversFromKVWithCallerIsolation(t *testing.T) {

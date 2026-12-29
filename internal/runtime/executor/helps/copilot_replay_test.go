@@ -7,9 +7,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	x "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	tr "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	x "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	tr "github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 func TestCopilotChatReplayConflicts(t *testing.T) {

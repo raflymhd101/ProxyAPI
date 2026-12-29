@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	executorhelps "github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
+	executorhelps "github.com/raflymhd101/ProxyAPI/internal/runtime/executor/helps"
 )
 
 func TestConvertInteractionsRequestToClaudeWithToolMessagesDirect(t *testing.T) {

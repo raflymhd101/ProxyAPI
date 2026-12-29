@@ -1,9 +1,9 @@
 package openai
 
 import (
-	codexmodels "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/models"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	responsesclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/claude/openai/responses"
+	codexmodels "github.com/raflymhd101/ProxyAPI/internal/client/codex/models"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	responsesclaude "github.com/raflymhd101/ProxyAPI/internal/translator/claude/openai/responses"
 )
 
 func (h *OpenAIAPIHandler) codexClientModelsResponse(clientVersion ...string) map[string]any {

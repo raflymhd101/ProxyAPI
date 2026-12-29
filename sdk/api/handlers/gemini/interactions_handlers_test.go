@@ -12,17 +12,17 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
-	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/translator"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"github.com/raflymhd101/ProxyAPI/internal/clienterror"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/runtime/executor"
+	_ "github.com/raflymhd101/ProxyAPI/internal/translator"
+	"github.com/raflymhd101/ProxyAPI/sdk/api/handlers"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	coreexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	sdkconfig "github.com/raflymhd101/ProxyAPI/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/sdk/pluginapi"
 )
 
 func TestParseInteractionsRequestTarget(t *testing.T) {

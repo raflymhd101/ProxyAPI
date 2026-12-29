@@ -3,7 +3,7 @@ package models
 import (
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
 )
 
 // ApplyPatchCapabilityForModelFunc requires support from every actual routing

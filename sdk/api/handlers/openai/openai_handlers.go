@@ -17,14 +17,14 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
-	codexmodels "github.com/router-for-me/CLIProxyAPI/v8/internal/client/codex/models"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
-	. "github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	responsesconverter "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/openai/openai/responses"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
+	codexmodels "github.com/raflymhd101/ProxyAPI/internal/client/codex/models"
+	"github.com/raflymhd101/ProxyAPI/internal/clienterror"
+	. "github.com/raflymhd101/ProxyAPI/internal/constant"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
+	responsesconverter "github.com/raflymhd101/ProxyAPI/internal/translator/openai/openai/responses"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
+	"github.com/raflymhd101/ProxyAPI/sdk/api/handlers"
 )
 
 // OpenAIAPIHandler contains the handlers for OpenAI API endpoints.

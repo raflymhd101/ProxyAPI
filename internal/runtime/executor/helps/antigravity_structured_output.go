@@ -5,9 +5,9 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
+	"github.com/raflymhd101/ProxyAPI/internal/thinking"
+	"github.com/raflymhd101/ProxyAPI/internal/translator/common"
+	"github.com/raflymhd101/ProxyAPI/internal/util"
 )
 
 var antigravityClaude55Model = regexp.MustCompile(`^(?:(?:claude-)?(?:opus|sonnet)-5-(5|6)(?:-(?:low|medium|high|xhigh|max|reasoning))?(?:-[0-9]{8})?(?:\[[^\[\]]+\])?|(?:claude-)?fable-[a-z0-9][a-z0-9._-]*(?:\[[^\[\]]+\])?)$`)

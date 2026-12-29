@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
+	internalcache "github.com/raflymhd101/ProxyAPI/internal/cache"
+	"github.com/raflymhd101/ProxyAPI/internal/httpwire"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/sdk/proxyutil"
 	tls "github.com/refraction-networking/utls"
-	internalcache "github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/httpwire"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/proxyutil"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/proxy"
 )

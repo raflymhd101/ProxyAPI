@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/kvstore"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/kvstore"
 )
 
 func TestAntigravityModelEnumSnapshotMissingWithoutActiveKV(t *testing.T) {

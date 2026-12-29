@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	cliproxyauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 type sdkRefreshCountingRT struct {

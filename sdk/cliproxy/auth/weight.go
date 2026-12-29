@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/credentialweight"
+	"github.com/raflymhd101/ProxyAPI/internal/credentialweight"
 )
 
 // ValidateAuthWeight validates every explicit credential weight source.

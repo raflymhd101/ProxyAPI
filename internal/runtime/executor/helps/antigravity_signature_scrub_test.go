@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/cache"
-	internalsignature "github.com/router-for-me/CLIProxyAPI/v8/internal/signature"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/signature/signaturetest"
+	"github.com/raflymhd101/ProxyAPI/internal/cache"
+	internalsignature "github.com/raflymhd101/ProxyAPI/internal/signature"
+	"github.com/raflymhd101/ProxyAPI/internal/signature/signaturetest"
 )
 
 func TestScrubForeignAntigravityThoughtSignaturesDuplicateParentKeys(t *testing.T) {

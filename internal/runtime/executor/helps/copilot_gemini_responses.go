@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
-	codexgemini "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/codex/gemini"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
+	"github.com/raflymhd101/ProxyAPI/internal/thinking"
+	codexgemini "github.com/raflymhd101/ProxyAPI/internal/translator/codex/gemini"
+	"github.com/raflymhd101/ProxyAPI/internal/translator/common"
 )
 
 // Copilot uses the Responses message shapes and the stream mode requested by

@@ -12,8 +12,8 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	requestlogging "github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
+	requestlogging "github.com/raflymhd101/ProxyAPI/internal/logging"
 	log "github.com/sirupsen/logrus"
 )
 

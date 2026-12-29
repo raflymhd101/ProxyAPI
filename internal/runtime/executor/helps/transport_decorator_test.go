@@ -10,11 +10,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/httptransport"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	coreexecutor "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/executor"
+	sdkconfig "github.com/raflymhd101/ProxyAPI/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/sdk/httptransport"
 )
 
 type observingTransport struct {

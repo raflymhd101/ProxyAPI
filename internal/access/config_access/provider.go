@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	sdkaccess "github.com/raflymhd101/ProxyAPI/sdk/access"
+	sdkconfig "github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 // Register ensures the config-access provider is available to the access manager.

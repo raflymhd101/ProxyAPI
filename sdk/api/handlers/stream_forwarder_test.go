@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
+	"github.com/raflymhd101/ProxyAPI/internal/interfaces"
 )
 
 func TestPendingStreamErrorReturnsBufferedError(t *testing.T) {

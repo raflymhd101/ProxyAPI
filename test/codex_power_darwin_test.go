@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/codex"
 )
 
 func TestMain(m *testing.M) {

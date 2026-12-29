@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	cliproxysession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
+	cliproxysession "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/session"
 )
 
 const (

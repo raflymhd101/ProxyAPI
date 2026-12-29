@@ -7,18 +7,18 @@ import (
 	"context"
 	"fmt"
 
-	configaccess "github.com/router-for-me/CLIProxyAPI/v8/internal/access/config_access"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	configaccess "github.com/raflymhd101/ProxyAPI/internal/access/config_access"
+	"github.com/raflymhd101/ProxyAPI/internal/api"
+	"github.com/raflymhd101/ProxyAPI/internal/runtime/executor/helps"
+	"github.com/raflymhd101/ProxyAPI/internal/watcher"
+	sdkaccess "github.com/raflymhd101/ProxyAPI/sdk/access"
+	sdkAuth "github.com/raflymhd101/ProxyAPI/sdk/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 
 	// Built-in protocol translators must be registered for every SDK embedder;
 	// they were previously pulled in transitively by the removed plugin host.
-	_ "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator/builtin"
+	_ "github.com/raflymhd101/ProxyAPI/sdk/translator/builtin"
 )
 
 // Builder constructs a Service instance with customizable providers.

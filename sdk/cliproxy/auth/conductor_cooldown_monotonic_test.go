@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/raflymhd101/ProxyAPI/internal/registry"
 )
 
 // Later failure writes must never shorten a still-live cooldown; they may only

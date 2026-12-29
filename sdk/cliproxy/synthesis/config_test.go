@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 func TestConfigCredentialsPreserveOrigins(t *testing.T) {

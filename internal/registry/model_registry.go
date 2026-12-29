@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	misc "github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
+	misc "github.com/raflymhd101/ProxyAPI/internal/misc"
 	log "github.com/sirupsen/logrus"
 )
 

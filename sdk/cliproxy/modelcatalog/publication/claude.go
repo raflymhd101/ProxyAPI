@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
+	"github.com/raflymhd101/ProxyAPI/internal/runtime/executor/helps"
 )
 
 // ClaudeNativeToolSearchSupported checks one upstream model and credential.

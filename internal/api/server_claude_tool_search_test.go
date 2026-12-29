@@ -3,9 +3,9 @@ package api
 import (
 	"testing"
 
-	proxyconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	responsesclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/claude/openai/responses"
-	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	proxyconfig "github.com/raflymhd101/ProxyAPI/internal/config"
+	responsesclaude "github.com/raflymhd101/ProxyAPI/internal/translator/claude/openai/responses"
+	sdkconfig "github.com/raflymhd101/ProxyAPI/sdk/config"
 )
 
 // setClaudeToolSearchForTest sets upstream.claude.tool-search for one test.

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
+	baseauth "github.com/raflymhd101/ProxyAPI/internal/auth"
 )
 
 const (

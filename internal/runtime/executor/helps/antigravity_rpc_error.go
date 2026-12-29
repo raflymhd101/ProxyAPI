@@ -10,7 +10,7 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/MoeForge/moego/regexp"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/antigravity"
 	log "github.com/sirupsen/logrus"
 )
 

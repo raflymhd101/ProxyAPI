@@ -6,13 +6,13 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	codexclaude "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/codex/claude"
-	codexgemini "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/codex/gemini"
-	codexchat "github.com/router-for-me/CLIProxyAPI/v8/internal/translator/codex/openai/chat-completions"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/translator/common"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	"github.com/raflymhd101/ProxyAPI/internal/config"
+	codexclaude "github.com/raflymhd101/ProxyAPI/internal/translator/codex/claude"
+	codexgemini "github.com/raflymhd101/ProxyAPI/internal/translator/codex/gemini"
+	codexchat "github.com/raflymhd101/ProxyAPI/internal/translator/codex/openai/chat-completions"
+	"github.com/raflymhd101/ProxyAPI/internal/translator/common"
+	"github.com/raflymhd101/ProxyAPI/sdk/translator"
 )
 
 // These are standard Responses conversions, not Codex wire defaults. Only a

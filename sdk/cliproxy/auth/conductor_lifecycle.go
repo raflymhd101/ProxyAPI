@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
+	internalconfig "github.com/raflymhd101/ProxyAPI/internal/config"
 	log "github.com/sirupsen/logrus"
 )
 

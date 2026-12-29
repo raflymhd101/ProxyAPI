@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
+	"github.com/raflymhd101/ProxyAPI/internal/auth/copilot"
 )
 
 // Copilot returns function_call item IDs of several hundred characters.

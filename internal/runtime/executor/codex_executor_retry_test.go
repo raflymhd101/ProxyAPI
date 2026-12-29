@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	"github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestCodexQuotaErrorCredentialScope(t *testing.T) {

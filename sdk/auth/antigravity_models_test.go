@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	coreauth "github.com/raflymhd101/ProxyAPI/sdk/cliproxy/auth"
 )
 
 func TestNormalizeAntigravityModelID(t *testing.T) {
