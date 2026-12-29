@@ -246,7 +246,7 @@ func (s *Server) serveManagementControlPanel(c *gin.Context) {
 		c.AbortWithStatus(http.StatusInternalServerError)
 		return
 	}
-	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(strings.Replace(string(data), "</head>", hiddenPanelPagesSnippet+"</head>", 1)))
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(brandManagementPanel(strings.Replace(string(data), "</head>", hiddenPanelPagesSnippet+"</head>", 1))))
 }
 
 // hiddenPanelPagesSnippet hides unused panel pages; injected at serve time because the panel bundle auto-updates.
