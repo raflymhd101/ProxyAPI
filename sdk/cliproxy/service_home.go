@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -155,14 +154,18 @@ func (s *Service) applyHomeOverlayWithClient(ctx context.Context, remoteCfg *con
 		}
 		work.committed = true
 	}
-	if errFinalize := s.finalizeHomePluginWork(ctx, client, work); errFinalize != nil {
-		return errFinalize
-	}
 	return nil
 }
 
-func (s *Service) stageHomeOverlayWithClient(ctx context.Context, remoteCfg *config.Config, client *home.Client) (*homePluginFinalization, error) {
-	work := &homePluginFinalization{}
+// homeConfigWork carries one staged Home config through commit and runtime apply.
+type homeConfigWork struct {
+	config       *config.Config
+	configCommit configCommit
+	committed    bool
+}
+
+func (s *Service) stageHomeOverlayWithClient(ctx context.Context, remoteCfg *config.Config, client *home.Client) (*homeConfigWork, error) {
+	work := &homeConfigWork{}
 	if s == nil || remoteCfg == nil {
 		return work, nil
 	}
@@ -187,43 +190,25 @@ func (s *Service) stageHomeOverlayWithClient(ctx context.Context, remoteCfg *con
 	// Home sends a shared payload; an overlay must not change the node's identity.
 	merged.ServerID = baseCfg.ServerID
 	merged.Home = baseCfg.Home
-	storeAuth := merged.Plugins.StoreAuth
 	forceHomeRuntimeConfig(&merged)
-	syncCfg := merged
-	syncCfg.Plugins.StoreAuth = storeAuth
 
 	logHomeConfigChanges(baseCfg, &merged)
-	report, syncKey, didSync, errSync := s.syncHomePluginsWithClient(ctx, &syncCfg, client)
-	if errSync != nil {
-		return nil, fmt.Errorf("sync home plugins: %w", errSync)
-	}
-	if errContext := ctx.Err(); errContext != nil {
-		return nil, errContext
-	}
-	if strings.TrimSpace(report.Task) != "" {
-		work.syncKey = syncKey
-		work.markSynced = true
-		if strings.TrimSpace(merged.Home.NodeID) != "" {
-			work.statusWork = append(work.statusWork, homePluginStatusWork{
-				cfg:              &merged,
-				report:           report,
-				needsLoadMarking: didSync,
-			})
+	// A Home overlay is applied only while a Home client is connected.
+	if merged.Home.Enabled {
+		if client == nil {
+			s.homeMu.Lock()
+			client = s.homeClient
+			s.homeMu.Unlock()
 		}
-	}
-	taskWork, errTasks := s.stageHomePluginTasksWithClient(ctx, &merged, client)
-	if errTasks != nil {
-		return nil, fmt.Errorf("stage home plugin tasks: %w", errTasks)
-	}
-	work.taskWork = append(work.taskWork, taskWork...)
-	if errContext := ctx.Err(); errContext != nil {
-		return nil, errContext
+		if client == nil {
+			return nil, fmt.Errorf("home client is unavailable")
+		}
 	}
 	work.config = &merged
 	return work, nil
 }
 
-func (s *Service) commitHomeConfig(lifetimeCtx, homeCtx context.Context, generation uint64, work *homePluginFinalization) bool {
+func (s *Service) commitHomeConfig(lifetimeCtx, homeCtx context.Context, generation uint64, work *homeConfigWork) bool {
 	if s == nil || work == nil || work.config == nil {
 		return false
 	}
@@ -259,36 +244,17 @@ func (s *Service) homeLifetimeActive(homeCtx, lifetimeCtx context.Context, gener
 	return active
 }
 
-func (s *Service) finalizeHomePluginWorkUntilDone(ctx, homeCtx context.Context, generation uint64, client *home.Client, work *homePluginFinalization, publish func() bool) error {
-	for {
-		if errContext := ctx.Err(); errContext != nil {
-			return errContext
-		}
-
-		s.homeOwnershipMu.Lock()
-		if !s.homeLifetimeActive(homeCtx, ctx, generation) {
-			s.homeOwnershipMu.Unlock()
-			return context.Canceled
-		}
-		errFinalize := s.finalizeHomePluginWork(ctx, client, work)
-		if errFinalize == nil && (publish == nil || publish()) {
-			s.homeOwnershipMu.Unlock()
-			return nil
-		}
-		s.homeOwnershipMu.Unlock()
-		if errFinalize == nil {
-			return context.Canceled
-		}
-
-		log.WithError(errFinalize).Warn("failed to finalize home plugins; retrying")
-		timer := time.NewTimer(homeSubscriberPreAckRetryBackoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
-		}
+// publishHomeConfig publishes Home ownership once the staged config is applied.
+func (s *Service) publishHomeConfig(ctx, homeCtx context.Context, generation uint64, publish func() bool) error {
+	if errContext := ctx.Err(); errContext != nil {
+		return errContext
 	}
+	s.homeOwnershipMu.Lock()
+	defer s.homeOwnershipMu.Unlock()
+	if !s.homeLifetimeActive(homeCtx, ctx, generation) || (publish != nil && !publish()) {
+		return context.Canceled
+	}
+	return nil
 }
 
 func logHomeConfigChanges(oldCfg, newCfg *config.Config) {
@@ -687,7 +653,7 @@ func (s *Service) runHomeConfigWorkerWithSupervisor(lifetimeCtx, homeCtx context
 			return
 		}
 
-		var work *homePluginFinalization
+		var work *homeConfigWork
 		for {
 			if lifetimeCtx.Err() != nil {
 				return
@@ -751,9 +717,9 @@ func (s *Service) runHomeConfigWorkerWithSupervisor(lifetimeCtx, homeCtx context
 		if !s.homeLifetimeActive(homeCtx, lifetimeCtx, generation) || !s.applyConfigRuntime(lifetimeCtx, work.configCommit, true) {
 			return
 		}
-		if errFinalize := s.finalizeHomePluginWorkUntilDone(lifetimeCtx, homeCtx, generation, client, work, publish); errFinalize != nil {
-			if !errors.Is(errFinalize, context.Canceled) {
-				log.WithError(errFinalize).Warn("home plugin finalization ended")
+		if errPublish := s.publishHomeConfig(lifetimeCtx, homeCtx, generation, publish); errPublish != nil {
+			if !errors.Is(errPublish, context.Canceled) {
+				log.WithError(errPublish).Warn("home config publish ended")
 			}
 			return
 		}

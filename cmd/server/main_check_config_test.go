@@ -346,59 +346,10 @@ func TestCheckConfigDefaultPathAndExampleKeyWarning(t *testing.T) {
 	}
 }
 
-func TestCheckConfigSkipsPluginBootstrapExecution(t *testing.T) {
+func TestCheckConfigWithPrecedingBoolFlagSkipsBanner(t *testing.T) {
 	dir := t.TempDir()
-	pluginsDir := filepath.Join(dir, "plugins")
-	if errMkdir := os.MkdirAll(pluginsDir, 0o700); errMkdir != nil {
-		t.Fatal(errMkdir)
-	}
-	// Place invalid binary files matching Unix and Windows plugin extensions.
-	for _, name := range []string{"broken.so", "broken.dylib", "broken.dll"} {
-		if errWrite := os.WriteFile(filepath.Join(pluginsDir, name), []byte("not-a-shared-library"), 0o600); errWrite != nil {
-			t.Fatal(errWrite)
-		}
-	}
-
 	configPath := filepath.Join(dir, "config.yaml")
-	rawConfig := fmt.Sprintf("config-version: 8\nserver:\n  port: 8317\nplugins:\n  enabled: true\n  dir: %q\n", pluginsDir)
-	if errWrite := os.WriteFile(configPath, []byte(rawConfig), 0o600); errWrite != nil {
-		t.Fatal(errWrite)
-	}
-
-	command, stdout, stderr := newServerExitCommand(t, dir, "-check-config", "-config", configPath)
-	errRun := command.Run()
-	if errRun != nil || command.ProcessState == nil || command.ProcessState.ExitCode() != 0 {
-		t.Fatalf("expected exit code 0 with plugins enabled, got err=%v exit=%v\nstdout:\n%s\nstderr:\n%s",
-			errRun, command.ProcessState, stdout.String(), stderr.String())
-	}
-	if strings.Contains(stderr.String(), "dlopen") || strings.Contains(stderr.String(), "preflight probe") {
-		t.Fatalf("expected -check-config to skip plugin loading, got stderr:\n%s", stderr.String())
-	}
-
-	var report cliCheckConfigReport
-	if errUnmarshal := json.Unmarshal(stdout.Bytes(), &report); errUnmarshal != nil {
-		t.Fatalf("stdout is not valid JSON: %v\nstdout:\n%s", errUnmarshal, stdout.String())
-	}
-	if !report.Valid || report.Summary == nil || !report.Summary.PluginsEnabled {
-		t.Fatalf("expected valid report with plugins_enabled=true, got %+v", report)
-	}
-}
-
-func TestCheckConfigWithPrecedingBoolFlagSkipsBannerAndPlugins(t *testing.T) {
-	dir := t.TempDir()
-	pluginsDir := filepath.Join(dir, "plugins")
-	if errMkdir := os.MkdirAll(pluginsDir, 0o700); errMkdir != nil {
-		t.Fatal(errMkdir)
-	}
-	for _, name := range []string{"broken.so", "broken.dylib", "broken.dll"} {
-		if errWrite := os.WriteFile(filepath.Join(pluginsDir, name), []byte("not-a-shared-library"), 0o600); errWrite != nil {
-			t.Fatal(errWrite)
-		}
-	}
-
-	configPath := filepath.Join(dir, "config.yaml")
-	rawConfig := fmt.Sprintf("config-version: 8\nserver:\n  port: 8317\nplugins:\n  enabled: true\n  dir: %q\n", pluginsDir)
-	if errWrite := os.WriteFile(configPath, []byte(rawConfig), 0o600); errWrite != nil {
+	if errWrite := os.WriteFile(configPath, []byte("config-version: 8\nserver:\n  port: 8317\n"), 0o600); errWrite != nil {
 		t.Fatal(errWrite)
 	}
 
@@ -411,16 +362,13 @@ func TestCheckConfigWithPrecedingBoolFlagSkipsBannerAndPlugins(t *testing.T) {
 	if strings.Contains(stdout.String(), "CLIProxyAPI Version:") {
 		t.Fatalf("expected pure JSON stdout without version banner, got:\n%s", stdout.String())
 	}
-	if strings.Contains(stderr.String(), "dlopen") || strings.Contains(stderr.String(), "preflight probe") {
-		t.Fatalf("expected -check-config to skip plugin bootstrap, got stderr:\n%s", stderr.String())
-	}
 
 	var report cliCheckConfigReport
 	if errUnmarshal := json.Unmarshal(stdout.Bytes(), &report); errUnmarshal != nil {
 		t.Fatalf("stdout is not valid JSON: %v\nstdout:\n%s", errUnmarshal, stdout.String())
 	}
-	if !report.Valid || report.Summary == nil || !report.Summary.PluginsEnabled {
-		t.Fatalf("expected valid report with plugins_enabled=true, got %+v", report)
+	if !report.Valid || report.Summary == nil {
+		t.Fatalf("expected valid report, got %+v", report)
 	}
 }
 

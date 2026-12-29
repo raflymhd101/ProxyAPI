@@ -864,7 +864,6 @@ func (h *Handler) buildAuthsFromFileDataV8(path string, data []byte) ([]*coreaut
 		AuthDir:           resolvedV8SynthesisAuthDir(cfg),
 		Now:               time.Now(),
 		IDGenerator:       synthesizer.NewStableIDGenerator(),
-		PluginAuthParser:  h.pluginHostSnapshot(),
 		StrictFileParsing: true,
 	}
 	generated, pluginHandled, errSynthesize := synthesizer.SynthesizeAuthFileDetailed(sctx, path, data)

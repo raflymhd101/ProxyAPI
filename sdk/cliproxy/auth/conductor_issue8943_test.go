@@ -850,65 +850,6 @@ func TestIssue8943_SignedRequestMaterialRestrictsCreditsFallbackToExecutedAuths(
 	}
 }
 
-func TestIssue8943_InterceptorInjectedBoundMaterialBlocksFailover(t *testing.T) {
-	const model = "gemini-4-neon"
-	quotaReset := 2 * time.Hour
-	quotaErr := &issue8943StatusError{
-		code:       http.StatusTooManyRequests,
-		msg:        "quota exhausted",
-		retryAfter: &quotaReset,
-	}
-	initialSigned := []byte(`{"request":{"contents":[{"role":"model","parts":[{"thoughtSignature":"sig-a-private"}]},{"role":"user","parts":[{"text":"continue"}]}]}}`)
-
-	cases := []struct {
-		name         string
-		injectedBody []byte
-	}{
-		{
-			name:         "injected_continuation_token",
-			injectedBody: []byte(`{"request":{"aicode":{"continuationToken":"injected-cont-tok"},"contents":[{"role":"user","parts":[{"text":"continue"}]}]}}`),
-		},
-		{
-			name:         "injected_aicode_signature",
-			injectedBody: []byte(`{"aicode":{"experience":"antigravity","thoughtSignature":"injected-aicode-sig"},"request":{"contents":[{"role":"user","parts":[{"text":"continue"}]}]}}`),
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			mgr := NewManager(nil, &FillFirstSelector{}, nil)
-			mgr.SetRetryConfig(3, 30*time.Second, 0)
-			exec := &issue8943Executor{scrubbing: true}
-			exec.resetCallsAndArmFailure("", true, quotaErr)
-			mgr.RegisterExecutor(exec)
-
-			idA := "ag-f5-a-" + tc.name
-			idB := "ag-f5-b-" + tc.name
-			registerIssue8943Auth(t, mgr, idA, "antigravity", idA+"@example.com", model)
-			registerIssue8943Auth(t, mgr, idB, "antigravity", idB+"@example.com", model)
-
-			_, errExec := mgr.Execute(t.Context(), []string{"antigravity"}, cliproxyexecutor.Request{
-				Model:   model,
-				Payload: initialSigned,
-			}, cliproxyexecutor.Options{
-				SourceFormat:    sdktranslator.FormatAntigravity,
-				OriginalRequest: initialSigned,
-				RequestAfterAuthInterceptor: func(_ context.Context, _ cliproxyexecutor.RequestAfterAuthInterceptRequest) cliproxyexecutor.RequestAfterAuthInterceptResponse {
-					return cliproxyexecutor.RequestAfterAuthInterceptResponse{Body: tc.injectedBody}
-				},
-			})
-			var sc interface{ StatusCode() int }
-			if !errors.As(errExec, &sc) || sc.StatusCode() != http.StatusTooManyRequests {
-				t.Fatalf("Execute() error = %v, want HTTP 429", errExec)
-			}
-			calls := exec.snapshotCalls()
-			if len(calls) != 1 {
-				t.Fatalf("calls = %+v, want exactly 1 attempt (interceptor-injected bound material must block failover)", calls)
-			}
-		})
-	}
-}
-
 func TestIssue8943_HomePrepareFailureMarksCrossAccountFailoverOnNextDispatch(t *testing.T) {
 	const model = "gemini-4-neon"
 	signedPayload := []byte(`{"request":{"contents":[{"role":"model","parts":[{"thoughtSignature":"sig-home-f6"}]},{"role":"user","parts":[{"text":"continue"}]}]}}`)

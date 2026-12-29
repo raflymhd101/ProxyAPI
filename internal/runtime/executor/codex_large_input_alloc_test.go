@@ -11,7 +11,6 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
@@ -597,9 +596,6 @@ func TestCodexResponsesSingleSerializationAvoidsDoubleImageCopy(t *testing.T) {
 
 	t.Run("default_empty_plugin_host_keeps_single_serialization", func(t *testing.T) {
 		// Reproduce normal server startup where pluginhost.New() is installed unconditionally.
-		host := pluginhost.New()
-		sdktranslator.SetPluginHooks(host)
-		t.Cleanup(func() { sdktranslator.SetPluginHooks(nil) })
 
 		payload := makeCodexSystemAndUnsupportedFieldsLargeImagePayload(imageBytes)
 		benchServer := newCodexMockSSEServer(nil)

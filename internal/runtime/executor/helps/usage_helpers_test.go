@@ -27,7 +27,6 @@ import (
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
 func TestParseOpenAIUsageChatCompletions(t *testing.T) {
@@ -2207,30 +2206,6 @@ func TestOpenAIStreamPreservesCacheTTLBucketsAndStructuredOnlyUsage(t *testing.T
 	}
 }
 
-func TestObserveResponsesStreamPreservesOutputItemDoneToolUsageWhenCompletedOutputEmpty(t *testing.T) {
-	var b StreamUsageBuffer
-	b.ObserveResponsesStream([]byte(`data: {"type":"response.output_item.done","output_index":0,"item":{"id":"ct_1","type":"custom_tool_call","status":"completed","call_id":"xs_1","name":"x_keyword_search","input":"{}"}}`))
-	b.ObserveResponsesStream([]byte(`data: {"type":"response.output_item.done","output_index":1,"item":{"id":"fc_1","type":"function_call","status":"completed","call_id":"call_1","name":"lookup","arguments":"{}"}}`))
-	b.ObserveResponsesStream([]byte(`data: {"type":"response.completed","response":{"id":"resp_1","output":[],"usage":{"input_tokens":20,"output_tokens":10,"total_tokens":30}}}`))
-	d, ok := b.Detail()
-	if !ok || d.ToolUsageDetails == nil ||
-		d.ToolUsageDetails.XSearchCalls == nil || *d.ToolUsageDetails.XSearchCalls != 1 ||
-		d.ToolUsageDetails.ToolCallsRequested == nil || *d.ToolUsageDetails.ToolCallsRequested != 1 {
-		t.Fatalf("ObserveResponsesStream lost output_item.done tool usage: %+v", d.ToolUsageDetails)
-	}
-
-	var pluginBuf StreamUsageBuffer
-	ObservePluginExecutorStreamUsage("openai-response", []byte(strings.Join([]string{
-		`data: {"type":"response.output_item.done","output_index":0,"item":{"id":"fc_1","type":"function_call","status":"completed","call_id":"call_1","name":"lookup","arguments":"{}"}}`,
-		"",
-		`data: {"type":"response.completed","response":{"output":[],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}`,
-	}, "\n")), &pluginBuf)
-	pd, pok := pluginBuf.Detail()
-	if !pok || pd.ToolUsageDetails == nil || pd.ToolUsageDetails.ToolCallsRequested == nil || *pd.ToolUsageDetails.ToolCallsRequested != 1 {
-		t.Fatalf("ObservePluginExecutorStreamUsage lost output_item.done tool usage: %+v", pd.ToolUsageDetails)
-	}
-}
-
 func TestImageDetailsCloneStringsFromReusableBuffer(t *testing.T) {
 	reqBuf := []byte(`{"size":"1024x1024","quality":"high","background":"transparent","output_format":"png","response_format":"b64_json","mime_type":"image/png","input_fidelity":"high"}`)
 	reqDetails := ParseRequestImageDetails(reqBuf)
@@ -2266,49 +2241,6 @@ type customUsageExecutorType struct{}
 
 func (*customUsageExecutorType) Identifier() string        { return "custom-prov" }
 func (*customUsageExecutorType) UsageExecutorType() string { return "plugin:custom-prov" }
-
-func TestUsageReporterApplyPluginExecutorAttribution(t *testing.T) {
-	ctx := usage.WithAPIKey(context.Background(), "sk-client-fallback")
-	reporter := NewUsageReporter(ctx, "my-plugin", "gpt-5.4", nil)
-	reporter.ApplyPluginExecutorAttribution("my-plugin", nil)
-
-	before := reporter.buildRecord(usage.Detail{TotalTokens: 1}, false)
-	if before.ExecutorType != "plugin:my-plugin" {
-		t.Fatalf("before.ExecutorType = %q, want %q", before.ExecutorType, "plugin:my-plugin")
-	}
-	if before.Source != "sk-client-fallback" {
-		t.Fatalf("before.Source = %q, want client fallback", before.Source)
-	}
-
-	reporter.ApplyPluginExecutorAttribution("my-plugin", &pluginapi.UsageAttribution{
-		AuthIndex: " idx-1 ",
-		AuthType:  " oauth ",
-		Source:    " acct@example.com ",
-	})
-	// Subsequent calls must not overwrite already-populated auth attribution fields.
-	reporter.ApplyPluginExecutorAttribution("my-plugin", &pluginapi.UsageAttribution{
-		AuthIndex: "idx-2",
-		AuthType:  "api_key",
-	})
-
-	after := reporter.buildRecord(usage.Detail{TotalTokens: 2}, false)
-	if after.Provider != "my-plugin" ||
-		after.ExecutorType != "plugin:my-plugin" ||
-		after.AuthIndex != "idx-1" ||
-		after.AuthType != "oauth" ||
-		after.Source != "acct@example.com" {
-		t.Fatalf("after record = %+v", after)
-	}
-
-	execReporter := NewExecutorUsageReporter(context.Background(), &customUsageExecutorType{}, "gpt-5.4", nil)
-	execRec := execReporter.buildRecord(usage.Detail{TotalTokens: 1}, false)
-	if execRec.ExecutorType != "plugin:custom-prov" {
-		t.Fatalf("execRec.ExecutorType = %q, want %q", execRec.ExecutorType, "plugin:custom-prov")
-	}
-	if PluginExecutorType("") != "" || PluginExecutorType("  ") != "" || PluginExecutorType(" my-plugin ") != "plugin:my-plugin" {
-		t.Fatalf("unexpected PluginExecutorType values")
-	}
-}
 
 func TestUsageReporterIsHierarchyParentExcludesMessageHashAliases(t *testing.T) {
 	if isHierarchyParent("msg:1111111111111111", "msg:2222222222222222") {

@@ -22,31 +22,14 @@ import (
 type codexCompactionSummaryContextKey struct{}
 
 type codexCompactionSummaryState struct {
-	provider       string
-	baseModel      string
-	compactionOpts cliproxyexecutor.Options
-	decision       cliproxyexecutor.CompactionHookResponse
+	baseModel string
 }
 
-func withCodexCompactionSummary(ctx context.Context, provider, baseModel string, compactionOpts cliproxyexecutor.Options, decision cliproxyexecutor.CompactionHookResponse) context.Context {
+func withCodexCompactionSummary(ctx context.Context, baseModel string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	decisionCopy := decision
-	decisionCopy.Headers = decision.Headers.Clone()
-	return context.WithValue(ctx, codexCompactionSummaryContextKey{}, &codexCompactionSummaryState{
-		provider:       provider,
-		baseModel:      baseModel,
-		compactionOpts: compactionOpts,
-		decision:       decisionCopy,
-	})
-}
-
-func withoutCodexCompactionSummary(ctx context.Context) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	return context.WithValue(ctx, codexCompactionSummaryContextKey{}, (*codexCompactionSummaryState)(nil))
+	return context.WithValue(ctx, codexCompactionSummaryContextKey{}, &codexCompactionSummaryState{baseModel: baseModel})
 }
 
 func codexCompactionSummaryStateFromContext(ctx context.Context) *codexCompactionSummaryState {
@@ -108,9 +91,9 @@ func (e *CodexExecutor) expandCodexResponsesCompaction(ctx context.Context, auth
 	}
 	isCompat := e.resolveCodexModelIsCompat(auth, *req, baseModel)
 	if isCompat && opts.SourceFormat == sdktranslator.FormatOpenAIResponse && opts.Alt != "responses/compact" {
-		return true, helps.ExpandResponsesCompactionCapsulesWithContext(ctx, req, opts, e.Identifier())
+		return true, helps.ExpandResponsesCompactionCapsules(req, opts, e.Identifier())
 	}
-	return isCompat, helps.ExpandRecognizedResponsesCompactionCapsulesWithContext(ctx, req, opts, e.Identifier())
+	return isCompat, helps.ExpandRecognizedResponsesCompactionCapsules(req, opts)
 }
 
 func (e *CodexExecutor) shouldCompactCompatResponsesTrigger(isCompat bool, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) bool {
@@ -153,7 +136,7 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 		return e.executeCompact(ctx, auth, req, opts)
 	}
 	if isCodexOpenAIImageRequest(opts) {
-		if errExpand := helps.ExpandRecognizedResponsesCompactionCapsulesWithContext(ctx, &req, &opts, e.Identifier()); errExpand != nil {
+		if errExpand := helps.ExpandRecognizedResponsesCompactionCapsules(&req, &opts); errExpand != nil {
 			return resp, compactionExpandError(errExpand)
 		}
 		return e.executeOpenAIImage(ctx, auth, req, opts)
@@ -492,7 +475,7 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 				}
 				return cliproxyexecutor.Response{}, err
 			}
-			compactedPayload, errBuild := helps.BuildResponsesCompactionResponseFromSummaryWithHooks(withoutCodexCompactionSummary(ctx), summaryState.provider, req.Model, summaryState.baseModel, summaryState.compactionOpts, summaryState.decision, out)
+			compactedPayload, errBuild := helps.BuildResponsesCompactionResponseFromSummary(summaryState.baseModel, out)
 			if errBuild != nil {
 				err = statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
 				if hasDetail {
@@ -510,7 +493,7 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 			publishImageUsage()
 			resp = cliproxyexecutor.Response{
 				Payload: compactedPayload,
-				Headers: helps.MergeCompactionHeaders(httpResp.Header.Clone(), summaryState.decision.Headers),
+				Headers: httpResp.Header.Clone(),
 			}
 			return resp, nil
 		}
@@ -540,15 +523,8 @@ func (e *CodexExecutor) executeCodexResponsesCompaction(ctx context.Context, aut
 		return resp, errValidate
 	}
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
-	decision := helps.EvaluatePluginCompaction(ctx, e.Identifier(), req, opts, baseModel, sourcePayload)
-	if errReject := helps.PluginCompactionRejectionError(decision); errReject != nil {
-		return resp, errReject
-	}
-	if helps.PluginCompactionHasTakeover(decision) {
-		return helps.BuildPluginCompactionResponse(ctx, nil, auth, e.Identifier(), req, opts, baseModel, decision)
-	}
 
-	summaryPayload, errPrep := helps.PreparePluginOrDefaultCompactionSummaryPayload(sourcePayload, baseModel, decision, false)
+	summaryPayload, errPrep := helps.PrepareCompactionSummaryPayload(sourcePayload, baseModel, false)
 	if errPrep != nil {
 		return resp, statusErr{code: http.StatusBadRequest, msg: errPrep.Error()}
 	}
@@ -560,9 +536,8 @@ func (e *CodexExecutor) executeCodexResponsesCompaction(ctx context.Context, aut
 	summaryOpts.OriginalRequest = nil
 	summaryOpts.SourceFormat = sdktranslator.FormatOpenAIResponse
 	summaryOpts.ResponseFormat = sdktranslator.FormatOpenAIResponse
-	summaryOpts.CompactionHooks = nil
 
-	return e.Execute(withCodexCompactionSummary(ctx, e.Identifier(), baseModel, opts, decision), auth, summaryReq, summaryOpts)
+	return e.Execute(withCodexCompactionSummary(ctx, baseModel), auth, summaryReq, summaryOpts)
 }
 
 func (e *CodexExecutor) executeCodexResponsesCompactionStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (*cliproxyexecutor.StreamResult, error) {
@@ -591,7 +566,7 @@ func (e *CodexExecutor) executeCodexResponsesCompactionStream(ctx context.Contex
 }
 
 func (e *CodexExecutor) executeCompact(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (resp cliproxyexecutor.Response, err error) {
-	if errExpand := helps.ExpandRecognizedResponsesCompactionCapsulesWithContext(ctx, &req, &opts, e.Identifier()); errExpand != nil {
+	if errExpand := helps.ExpandRecognizedResponsesCompactionCapsules(&req, &opts); errExpand != nil {
 		return resp, compactionExpandError(errExpand)
 	}
 	baseModel := thinking.ParseSuffix(req.Model).ModelName

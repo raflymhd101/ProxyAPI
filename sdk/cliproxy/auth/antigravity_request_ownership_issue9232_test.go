@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"runtime"
@@ -160,103 +159,6 @@ func TestClassifyAntigravityRequestMaterialAvoidsPayloadCopy_Issue9232(t *testin
 	})
 	if tightenAlloc >= allocLimit {
 		t.Fatalf("tightenAntigravityRequestMaterial() allocated %d bytes for %d-byte payload, want < %d bytes", tightenAlloc, len(payload), allocLimit)
-	}
-}
-
-func TestCodexOnlyExecutionSkipsAntigravityRequestClassification_Issue9232(t *testing.T) {
-	const (
-		model      = "gpt-5.4-issue9232-codex-only"
-		authID     = "codex-auth-issue9232"
-		imageCount = 16
-		imageBytes = 256 << 10 // 4 MiB total inline base64 data
-		allocLimit = 512 << 10 // covers manager/channel/header overhead while catching any 4 MiB copy/unescape
-	)
-
-	// Use escaped slashes in image_url so any eager ForEach scan of the request body
-	// would unescape and allocate ~4 MiB even with zero-copy root parsing.
-	payload := buildIssue9232MultimodalResponsesPayload(imageCount, imageBytes, true, "")
-	origPayload := buildIssue9232MultimodalResponsesPayload(imageCount, imageBytes, true, `"store":false`)
-	if !bytes.Contains(payload, []byte(`data:image\/jpeg;base64,`)) || !bytes.Contains(origPayload, []byte(`data:image\/jpeg;base64,`)) {
-		t.Fatal("expected escaped slash sequence in synthetic test payloads")
-	}
-
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(authID, "codex", []*registry.ModelInfo{{ID: model}})
-	t.Cleanup(func() { reg.UnregisterClient(authID) })
-
-	mgr := NewManager(nil, &RoundRobinSelector{}, nil)
-	mgr.SetConfig(&internalconfig.Config{})
-	mgr.RegisterExecutor(&issue9232StubExecutor{
-		id:         "codex",
-		streamBody: []byte(`{"type":"response.completed"}`),
-		execBody:   []byte(`{"id":"resp_1","status":"completed"}`),
-		countBody:  []byte(`{"input_tokens":10}`),
-	})
-	if _, errReg := mgr.Register(t.Context(), &Auth{
-		ID:       authID,
-		Provider: "codex",
-		Status:   StatusActive,
-	}); errReg != nil {
-		t.Fatalf("Register() error = %v", errReg)
-	}
-
-	headers := http.Header{"Session-Id": []string{"explicit-session-issue9232"}}
-	baseReq := cliproxyexecutor.Request{Model: model, Payload: payload}
-	baseOpts := cliproxyexecutor.Options{
-		Stream:          true,
-		SourceFormat:    sdktranslator.FormatOpenAIResponse,
-		Headers:         headers,
-		OriginalRequest: origPayload,
-	}
-
-	streamAlloc := measureIssue9232MinTotalAllocBytes(func() {
-		res, errStream := mgr.ExecuteStream(context.Background(), []string{"codex"}, baseReq, baseOpts)
-		if errStream != nil {
-			t.Fatalf("ExecuteStream() error = %v", errStream)
-		}
-		for chunk := range res.Chunks {
-			if chunk.Err != nil {
-				t.Fatalf("ExecuteStream() chunk error = %v", chunk.Err)
-			}
-		}
-	})
-	if streamAlloc >= allocLimit {
-		t.Fatalf("Codex-only ExecuteStream() allocated %d bytes for %d-byte escaped payload, want < %d bytes", streamAlloc, len(payload), allocLimit)
-	}
-
-	execOpts := baseOpts
-	execOpts.Stream = false
-	execAlloc := measureIssue9232MinTotalAllocBytes(func() {
-		if _, errExec := mgr.Execute(context.Background(), []string{"codex"}, baseReq, execOpts); errExec != nil {
-			t.Fatalf("Execute() error = %v", errExec)
-		}
-	})
-	if execAlloc >= allocLimit {
-		t.Fatalf("Codex-only Execute() allocated %d bytes for %d-byte escaped payload, want < %d bytes", execAlloc, len(payload), allocLimit)
-	}
-
-	countAlloc := measureIssue9232MinTotalAllocBytes(func() {
-		if _, errCount := mgr.ExecuteCount(context.Background(), []string{"codex"}, baseReq, execOpts); errCount != nil {
-			t.Fatalf("ExecuteCount() error = %v", errCount)
-		}
-	})
-	if countAlloc >= allocLimit {
-		t.Fatalf("Codex-only ExecuteCount() allocated %d bytes for %d-byte escaped payload, want < %d bytes", countAlloc, len(payload), allocLimit)
-	}
-
-	// Verify an after-auth interceptor rewriting a Codex-only request body also skips
-	// Antigravity material classification.
-	interceptOpts := execOpts
-	interceptOpts.RequestAfterAuthInterceptor = func(_ context.Context, _ cliproxyexecutor.RequestAfterAuthInterceptRequest) cliproxyexecutor.RequestAfterAuthInterceptResponse {
-		return cliproxyexecutor.RequestAfterAuthInterceptResponse{Body: payload}
-	}
-	interceptAlloc := measureIssue9232MinTotalAllocBytes(func() {
-		if _, errIntercept := mgr.Execute(context.Background(), []string{"codex"}, baseReq, interceptOpts); errIntercept != nil {
-			t.Fatalf("Execute(with interceptor) error = %v", errIntercept)
-		}
-	})
-	if interceptAlloc >= allocLimit {
-		t.Fatalf("Codex-only Execute() with interceptor allocated %d bytes for %d-byte escaped payload, want < %d bytes", interceptAlloc, len(payload), allocLimit)
 	}
 }
 

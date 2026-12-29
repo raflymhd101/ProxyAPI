@@ -119,8 +119,6 @@ var reviewedInPlaceByteWrites = map[string]reviewedInPlaceByteWrite{
 	"internal/runtime/executor/helps/claude_mcp_alias.go":           {1, "copies an HMAC sum into a local fixed-size digest array"},
 	"internal/runtime/executor/helps/sse_json_assembler.go":         {3, "shifts rawJSONCandidate structs inside a private candidate slice; no byte of any JSON payload is rewritten"},
 	"internal/client/codex/live/tcp_proxy.go":                       {1, "copies header and payload into a freshly allocated frame"},
-	"internal/home/client.go":                                       {1, "zeroes a secret buffer after json.Unmarshal has copied every value out"},
-	"internal/pluginstore/auth.go":                                  {1, "zeroes a locally built credential buffer after base64 encoding copied it out"},
 	"sdk/cliproxy/auth/conductor_home.go":                           {1, "shifts creditsCandidateEntry structs inside a local slice to prioritize the session-bound auth; no byte of any JSON payload is rewritten"},
 	"sdk/cliproxy/auth/selector_weighted.go":                        {2, "shifts weightedPoolMember bookkeeping structs when inserting or removing members; no byte of any JSON payload is rewritten"},
 	"sdk/cliproxy/session/identity.go":                              {1, "copies string chunks into a private rootHasher scratch buffer for SHA-256; no JSON result aliases it"},

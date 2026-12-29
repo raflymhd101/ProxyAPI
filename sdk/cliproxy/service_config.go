@@ -231,7 +231,6 @@ func (s *Service) applyConfigRuntime(ctx context.Context, commit configCommit, s
 	if !s.applyPprofConfigContext(ctx, cfg) {
 		return false
 	}
-	s.applyDiscoveryConfigContext(ctx, cfg)
 	if s.kvStoreManaged.Load() {
 		if errKV := s.applyKVStoreConfig(cfg); errKV != nil {
 			log.Warnf("local kv store hot-reload did not take effect: %v", errKV)
@@ -248,10 +247,6 @@ func (s *Service) applyConfigRuntime(ctx context.Context, commit configCommit, s
 	}
 
 	registrationCtx := coreauth.WithSkipPersist(ctx)
-	s.syncPluginRuntimeConfigForConfig(registrationCtx, cfg)
-	if errContext := ctx.Err(); errContext != nil {
-		return false
-	}
 	var auths []*coreauth.Auth
 	if s.coreManager != nil {
 		auths = s.coreManager.List()
@@ -278,7 +273,7 @@ func (s *Service) applyConfigRuntime(ctx context.Context, commit configCommit, s
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}
-	s.syncPluginModelRuntime(registrationCtx)
+	s.refreshAuthRuntime(registrationCtx)
 	if ctx.Err() == nil && s.hooks.OnConfigApplied != nil {
 		s.hooks.OnConfigApplied(s, cfg)
 	}
@@ -398,6 +393,5 @@ func forceHomeRuntimeConfig(cfg *config.Config) {
 	cfg.WebsocketAuth = true
 	cfg.RemoteManagement.AllowRemote = false
 	cfg.RemoteManagement.DisableControlPanel = true
-	cfg.Plugins.StoreAuth = nil
 	cfg.KVStore.Disabled = true
 }

@@ -54,7 +54,6 @@ type CheckConfigSummary struct {
 	AuthDir               string                    `json:"auth_dir"`
 	APIKeyCount           int                       `json:"api_key_count"`
 	ManagementEnabled     bool                      `json:"management_enabled"`
-	PluginsEnabled        bool                      `json:"plugins_enabled"`
 	TrustedProxyCount     int                       `json:"trusted_proxy_count"`
 	ExampleAPIKeySafeMode bool                      `json:"example_api_key_safe_mode"`
 	Routing               CheckConfigRoutingSummary `json:"routing"`
@@ -202,7 +201,6 @@ func CheckConfig(configPath string) CheckConfigReport {
 		AuthDir:               cfg.AuthDir,
 		APIKeyCount:           countNormalizedAPIKeys(cfg.APIKeys),
 		ManagementEnabled:     strings.TrimSpace(cfg.RemoteManagement.SecretKey) != "",
-		PluginsEnabled:        cfg.Plugins.Enabled,
 		TrustedProxyCount:     len(cfg.TrustedProxies),
 		ExampleAPIKeySafeMode: len(exampleKeys) > 0,
 		Routing:               routingSummary,

@@ -27,7 +27,6 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/githubauth"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/managementasset"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/wstunnel"
 	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
@@ -91,16 +90,6 @@ type Server struct {
 	// management handler
 	mgmt   *managementHandlers.Handler
 	mgmtV8 *managementv8.Handler
-
-	// pluginHost owns dynamic plugin Management API route dispatch.
-	pluginHost *pluginhost.Host
-
-	// interceptorHost is the resolved PluginInterceptorHost installed on request
-	// handlers. When a caller provides their own host via
-	// WithPluginInterceptorHost, interceptor calls and capability detection
-	// delegate to that host while plugin model routing, lifecycle callbacks, and
-	// websocket observers stay delegated to pluginHost.
-	interceptorHost handlers.PluginInterceptorHost
 
 	// managementRoutesRegistered tracks whether the management routes have been attached to the engine.
 	managementRoutesRegistered atomic.Bool
@@ -179,24 +168,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		currentPath:                  wd,
 		envManagementSecret:          envManagementSecret,
 		wsRoutes:                     make(map[string]struct{}),
-		pluginHost:                   optionState.pluginHost,
 		exampleAPIKeySafeModeEnabled: optionState.exampleAPIKeySafeMode,
-	}
-
-	// Resolve the interceptor host once so startup and reload share the same
-	// wiring. A caller-provided host keeps interceptor dispatch and capability
-	// detection on the embedder implementation while model routing, lifecycle
-	// callbacks, and websocket observers remain delegated to the internal
-	// plugin host. Typed-nil values are normalized first so they cannot defeat
-	// SetPluginHost's own nil-interface normalization.
-
-	if custom := normalizeInterceptorHost(optionState.pluginInterceptorHost); custom != nil {
-		s.interceptorHost = &delegatedInterceptorHost{
-			primary:    custom,
-			pluginHost: optionState.pluginHost,
-		}
-	} else {
-		s.interceptorHost = optionState.pluginHost
 	}
 
 	// Add middleware
@@ -233,11 +205,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	openai.SetResponsesWebsocketCompressionEnabled(cfg.Codex.WebsocketCompressionEnabled())
 	s.wsAuthEnabled.Store(cfg.WebsocketAuth)
 	s.exampleAPIKeySafeModeActive.Store(s.exampleAPIKeySafeModeRequired(cfg))
-	s.handlers.SetPluginHost(s.interceptorHost)
-	if optionState.pluginHost != nil {
-		optionState.pluginHost.SetModelExecutor(s.handlers)
-		optionState.pluginHost.SetAuthManager(authManager)
-	}
 	// Save initial YAML snapshot
 	s.oldConfigYaml, _ = yaml.Marshal(cfg)
 	s.applyAccessConfig(nil, cfg)
@@ -253,7 +220,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	// Initialize management handler
 	s.mgmt = managementHandlers.NewHandler(cfg, configFilePath, authManager)
 	s.mgmtV8 = managementv8.NewHandler(authManager)
-	s.mgmt.SetPluginHost(optionState.pluginHost)
 	s.mgmt.SetConfigReloadHook(optionState.configReloadHook)
 	if optionState.localPassword != "" {
 		s.mgmt.SetLocalPassword(optionState.localPassword)
@@ -289,8 +255,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	if hasManagementSecret {
 		s.registerManagementRoutes()
 	}
-	s.refreshPluginManagementRoutes()
-	engine.NoRoute(s.pluginManagementNoRoute)
 
 	if optionState.keepAliveEnabled {
 		s.enableKeepAlive(optionState.keepAliveTimeout, optionState.keepAliveOnTimeout)

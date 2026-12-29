@@ -15,9 +15,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
@@ -76,48 +74,6 @@ func TestGetStaticModelDefinitions_BuiltInChannel(t *testing.T) {
 	}
 }
 
-func TestGetStaticModelDefinitions_FallsBackToPluginStaticModels(t *testing.T) {
-	const provider = "workbuddy"
-	reg := registry.GetGlobalRegistry()
-	clientID := "workbuddy-cred-1.json"
-	reg.RegisterClient(clientID, provider, []*registry.ModelInfo{
-		{ID: "workbuddy-from-registry", DisplayName: "WorkBuddy Registry"},
-	})
-	t.Cleanup(func() {
-		reg.UnregisterClient(clientID)
-	})
-
-	host := pluginhost.New()
-	pluginID := "workbuddy-plugin"
-	host.RegisterPluginForTest(pluginID, pluginapi.Plugin{
-		Capabilities: pluginapi.Capabilities{
-			ModelProvider: staticPluginModelProvider{
-				provider: provider,
-				models: []pluginapi.ModelInfo{
-					{ID: "workbuddy-pro", DisplayName: "WorkBuddy Pro"},
-					{ID: "workbuddy-lite", DisplayName: "WorkBuddy Lite"},
-				},
-			},
-		},
-	})
-	host.RegisterModels(t.Context(), reg)
-	host.RegisterExecutors(coreauth.NewManager(nil, nil, nil), reg)
-
-	h := NewHandlerWithoutConfigFilePath(&config.Config{AuthDir: t.TempDir()}, nil)
-	h.SetPluginHost(host)
-
-	rec, body := invokeGetStaticModelDefinitions(t, h, "WorkBuddy")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
-	}
-	if body.Channel != provider {
-		t.Fatalf("channel = %q, want %q", body.Channel, provider)
-	}
-	if len(body.Models) != 2 || body.Models[0].ID != "workbuddy-pro" || body.Models[1].ID != "workbuddy-lite" {
-		t.Fatalf("models = %#v, want [workbuddy-pro workbuddy-lite]", body.Models)
-	}
-}
-
 func TestGetStaticModelDefinitions_FallsBackToRegistryModelsForPerAuthPlugin(t *testing.T) {
 	const provider = "qoderwork"
 	reg := registry.GetGlobalRegistry()
@@ -131,7 +87,6 @@ func TestGetStaticModelDefinitions_FallsBackToRegistryModelsForPerAuthPlugin(t *
 	})
 
 	h := NewHandlerWithoutConfigFilePath(&config.Config{AuthDir: t.TempDir()}, nil)
-	h.SetPluginHost(pluginhost.New())
 
 	rec, body := invokeGetStaticModelDefinitions(t, h, "QoderWork")
 	if rec.Code != http.StatusOK {
@@ -147,7 +102,6 @@ func TestGetStaticModelDefinitions_FallsBackToRegistryModelsForPerAuthPlugin(t *
 
 func TestGetStaticModelDefinitions_RejectsUnknownChannel(t *testing.T) {
 	h := NewHandlerWithoutConfigFilePath(&config.Config{AuthDir: t.TempDir()}, nil)
-	h.SetPluginHost(pluginhost.New())
 
 	rec, body := invokeGetStaticModelDefinitions(t, h, "nonexistent-provider")
 	if rec.Code != http.StatusBadRequest {
@@ -361,108 +315,6 @@ func TestRefreshModelDefinitions_UsesConfiguredProxy(t *testing.T) {
 	}
 	if proxiedHits.Load() != 3 {
 		t.Fatalf("proxiedHits = %d, want 3 (all three catalogs routed via configured proxy-url)", proxiedHits.Load())
-	}
-}
-
-type oauthCatalogPlugin struct {
-	provider string
-	models   []pluginapi.ModelInfo
-}
-
-func (p oauthCatalogPlugin) Identifier() string { return p.provider }
-
-func (p oauthCatalogPlugin) ParseAuth(context.Context, pluginapi.AuthParseRequest) (pluginapi.AuthParseResponse, error) {
-	return pluginapi.AuthParseResponse{}, nil
-}
-
-func (p oauthCatalogPlugin) StartLogin(context.Context, pluginapi.AuthLoginStartRequest) (pluginapi.AuthLoginStartResponse, error) {
-	return pluginapi.AuthLoginStartResponse{}, nil
-}
-
-func (p oauthCatalogPlugin) PollLogin(context.Context, pluginapi.AuthLoginPollRequest) (pluginapi.AuthLoginPollResponse, error) {
-	return pluginapi.AuthLoginPollResponse{}, nil
-}
-
-func (p oauthCatalogPlugin) RefreshAuth(context.Context, pluginapi.AuthRefreshRequest) (pluginapi.AuthRefreshResponse, error) {
-	return pluginapi.AuthRefreshResponse{}, nil
-}
-
-func (p oauthCatalogPlugin) StaticModels(context.Context, pluginapi.StaticModelRequest) (pluginapi.ModelResponse, error) {
-	return pluginapi.ModelResponse{Provider: p.provider, Models: p.models}, nil
-}
-
-func (p oauthCatalogPlugin) ModelsForAuth(context.Context, pluginapi.AuthModelRequest) (pluginapi.ModelResponse, error) {
-	return pluginapi.ModelResponse{Provider: p.provider, Models: p.models}, nil
-}
-
-func (p oauthCatalogPlugin) Execute(context.Context, pluginapi.ExecutorRequest) (pluginapi.ExecutorResponse, error) {
-	return pluginapi.ExecutorResponse{}, nil
-}
-
-func (p oauthCatalogPlugin) ExecuteStream(context.Context, pluginapi.ExecutorRequest) (pluginapi.ExecutorStreamResponse, error) {
-	return pluginapi.ExecutorStreamResponse{}, nil
-}
-
-func (p oauthCatalogPlugin) CountTokens(context.Context, pluginapi.ExecutorRequest) (pluginapi.ExecutorResponse, error) {
-	return pluginapi.ExecutorResponse{}, nil
-}
-
-func (p oauthCatalogPlugin) HttpRequest(context.Context, pluginapi.ExecutorHTTPRequest) (pluginapi.ExecutorHTTPResponse, error) {
-	return pluginapi.ExecutorHTTPResponse{}, nil
-}
-
-func TestGetStaticModelDefinitions_OAuthPluginCatalogDecoupledFromRegistry(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		scope pluginapi.ExecutorModelScope
-	}{
-		{name: "unset scope with auth provider", scope: ""},
-		{name: "explicit oauth scope", scope: pluginapi.ExecutorModelScopeOAuth},
-		{name: "explicit both scope with auth provider", scope: pluginapi.ExecutorModelScopeBoth},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			provider := "demo-oauth-7512-" + strings.ReplaceAll(tc.name, " ", "-")
-			reg := registry.GetGlobalRegistry()
-			pluginID := provider + "-plugin"
-			staticClientID := "plugin:" + pluginID + ":" + provider + ":executor"
-			t.Cleanup(func() {
-				reg.UnregisterClient(staticClientID)
-			})
-
-			plugin := oauthCatalogPlugin{
-				provider: provider,
-				models: []pluginapi.ModelInfo{
-					{ID: "demo-a", DisplayName: "Demo A"},
-					{ID: "demo-blocked", DisplayName: "Demo Blocked"},
-				},
-			}
-			host := pluginhost.New()
-			host.RegisterPluginForTest(pluginID, pluginapi.Plugin{
-				Capabilities: pluginapi.Capabilities{
-					AuthProvider:       plugin,
-					ModelProvider:      plugin,
-					Executor:           plugin,
-					ExecutorModelScope: tc.scope,
-				},
-			})
-			host.RegisterModels(t.Context(), reg)
-			host.RegisterExecutors(coreauth.NewManager(nil, nil, nil), reg)
-
-			if available := reg.GetAvailableModelsByProvider(provider); len(available) != 0 {
-				t.Fatalf("GetAvailableModelsByProvider(%q) = %#v, want empty without active credentials", provider, available)
-			}
-
-			h := NewHandlerWithoutConfigFilePath(&config.Config{AuthDir: t.TempDir()}, nil)
-			h.SetPluginHost(host)
-
-			rec, body := invokeGetStaticModelDefinitions(t, h, provider)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
-			}
-			if len(body.Models) != 2 || body.Models[0].ID != "demo-a" || body.Models[1].ID != "demo-blocked" {
-				t.Fatalf("models = %#v, want [demo-a demo-blocked]", body.Models)
-			}
-		})
 	}
 }
 
@@ -694,113 +546,5 @@ func TestGetStaticModelDefinitions_V8ReturnsAntigravityCandidatesWhenStaticCatal
 	}
 	if len(aliasedBody.Models) != 1 || aliasedBody.Models[0].ID != "gemini-4-hydrogen-low" {
 		t.Fatalf("aliased empty-static models = %+v, want [gemini-4-hydrogen-low]", aliasedBody.Models)
-	}
-}
-
-func TestGetStaticModelDefinitions_V8MergesPluginCandidatesAndPreservesStaticMetadata(t *testing.T) {
-	reg := registry.GetGlobalRegistry()
-
-	// Case 1: Plugin declares partial StaticModels AND active credential discovers extra candidates.
-	const (
-		mergedProvider = "workbuddy-merged-8939"
-		mergedClientID = "issue-8939-mgmt-merged"
-	)
-	reg.UnregisterClient(mergedClientID)
-	t.Cleanup(func() { reg.UnregisterClient(mergedClientID) })
-
-	host := pluginhost.New()
-	host.RegisterPluginForTest(mergedProvider+"-plugin", pluginapi.Plugin{
-		Capabilities: pluginapi.Capabilities{
-			ModelProvider: staticPluginModelProvider{
-				provider: mergedProvider,
-				models: []pluginapi.ModelInfo{
-					{ID: "wb-static", DisplayName: "WB Static Metadata"},
-				},
-			},
-		},
-	})
-	host.RegisterModels(t.Context(), reg)
-	host.RegisterExecutors(coreauth.NewManager(nil, nil, nil), reg)
-
-	if !reg.RegisterClientIfEpochCurrentWithCandidates(mergedClientID, mergedProvider, reg.ClientRegistrationEpoch(mergedClientID),
-		nil,
-		[]*registry.ModelInfo{
-			{ID: "wb-static", DisplayName: "Should Not Clobber Plugin Static"},
-			{ID: "wb-dynamic-excluded", DisplayName: "WB Dynamic Excluded"},
-		},
-		func() bool { return true },
-	) {
-		t.Fatal("RegisterClientIfEpochCurrentWithCandidates(merged) failed")
-	}
-
-	h := NewHandlerWithoutConfigFilePath(&config.Config{AuthDir: t.TempDir()}, nil)
-	h.SetPluginHost(host)
-
-	invoke := func(channel string, v8 bool) (*httptest.ResponseRecorder, []registry.ModelInfo) {
-		t.Helper()
-		gin.SetMode(gin.TestMode)
-		rec := httptest.NewRecorder()
-		ctx, _ := gin.CreateTestContext(rec)
-		if v8 {
-			ctx.Set(ConfigV8ContextKey, true)
-		}
-		ctx.Params = gin.Params{{Key: "channel", Value: channel}}
-		ctx.Request = httptest.NewRequest(http.MethodGet, "/v8/management/routing/model-definitions/"+channel, nil)
-		h.GetStaticModelDefinitions(ctx)
-		if rec.Code != http.StatusOK {
-			return rec, nil
-		}
-		var body struct {
-			Models []registry.ModelInfo `json:"models"`
-		}
-		if errUnmarshal := json.Unmarshal(rec.Body.Bytes(), &body); errUnmarshal != nil {
-			t.Fatalf("unmarshal %s v8=%t: %v", channel, v8, errUnmarshal)
-		}
-		return rec, body.Models
-	}
-
-	recV8, v8Models := invoke(mergedProvider, true)
-	if recV8.Code != http.StatusOK {
-		t.Fatalf("v8 merged status=%d body=%s", recV8.Code, recV8.Body.String())
-	}
-	if len(v8Models) != 2 || v8Models[0].ID != "wb-static" || v8Models[0].DisplayName != "WB Static Metadata" || v8Models[1].ID != "wb-dynamic-excluded" {
-		t.Fatalf("v8 merged models = %+v, want [wb-static(WB Static Metadata) wb-dynamic-excluded]", v8Models)
-	}
-	recV0, v0Models := invoke(mergedProvider, false)
-	if recV0.Code != http.StatusOK {
-		t.Fatalf("v0 merged status=%d body=%s", recV0.Code, recV0.Body.String())
-	}
-	if len(v0Models) != 1 || v0Models[0].ID != "wb-static" {
-		t.Fatalf("v0 merged models = %+v, want only [wb-static]", v0Models)
-	}
-
-	// Case 2: Dynamic-only plugin (no StaticModels) with aliased/prefixed routable model and native candidates.
-	const (
-		dynProvider = "workbuddy-dyn-8939"
-		dynClientID = "issue-8939-mgmt-dyn"
-	)
-	reg.UnregisterClient(dynClientID)
-	t.Cleanup(func() { reg.UnregisterClient(dynClientID) })
-	if !reg.RegisterClientIfEpochCurrentWithCandidates(dynClientID, dynProvider, reg.ClientRegistrationEpoch(dynClientID),
-		[]*registry.ModelInfo{{ID: "corp/wb-alias"}},
-		[]*registry.ModelInfo{{ID: "wb-excluded"}, {ID: "wb-native"}},
-		func() bool { return true },
-	) {
-		t.Fatal("RegisterClientIfEpochCurrentWithCandidates(dyn) failed")
-	}
-
-	recDynV8, dynV8Models := invoke(dynProvider, true)
-	if recDynV8.Code != http.StatusOK {
-		t.Fatalf("v8 dyn status=%d body=%s", recDynV8.Code, recDynV8.Body.String())
-	}
-	if len(dynV8Models) != 2 || dynV8Models[0].ID != "wb-excluded" || dynV8Models[1].ID != "wb-native" {
-		t.Fatalf("v8 dyn models = %+v, want [wb-excluded wb-native]", dynV8Models)
-	}
-	recDynV0, dynV0Models := invoke(dynProvider, false)
-	if recDynV0.Code != http.StatusOK {
-		t.Fatalf("v0 dyn status=%d body=%s", recDynV0.Code, recDynV0.Body.String())
-	}
-	if len(dynV0Models) != 1 || dynV0Models[0].ID != "corp/wb-alias" {
-		t.Fatalf("v0 dyn models = %+v, want legacy fallback [corp/wb-alias]", dynV0Models)
 	}
 }

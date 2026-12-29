@@ -15,12 +15,10 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
 // Exercise synthetic accounts using the same custom models.json path available to operators.
@@ -364,9 +362,6 @@ func TestCopilotColdDiscoveryOutcomes(t *testing.T) {
 			r := newCopilotCatalogTestRefresher(t, m, &config.Config{})
 			if tc.code == http.StatusForbidden {
 				// A model-only plugin still relies on the native executor's account routes.
-				host := pluginhost.New()
-				host.RegisterPluginForTest(t.Name(), pluginapi.Plugin{Capabilities: pluginapi.Capabilities{ModelProvider: copilotPluginCatalog{models: []pluginapi.ModelInfo{{ID: "gpt-6.2-sol"}}}}})
-				r.service.pluginHost = host
 			}
 			a, err := m.Register(t.Context(), &coreauth.Auth{ID: t.Name(), Provider: copilot.Provider, Metadata: map[string]any{"access_token": "ok", "base_url": "https://api.business.githubcopilot.com"}})
 			if err != nil {

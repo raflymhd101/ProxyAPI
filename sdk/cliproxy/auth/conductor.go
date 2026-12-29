@@ -32,13 +32,6 @@ type ProviderExecutor interface {
 	HttpRequest(ctx context.Context, auth *Auth, req *http.Request) (*http.Response, error)
 }
 
-// PluginAuthRefresher provides a live renewal route for plugin-owned credentials
-// that cannot be renewed by their native executor.
-type PluginAuthRefresher interface {
-	PluginRenewalMatcher
-	RefreshAuth(context.Context, *Auth) (*Auth, bool, error)
-}
-
 // APIKeyConfigExecutor provides an execution-local view without OAuth-only
 // configuration. The registered executor and its shared session state stay intact.
 type APIKeyConfigExecutor interface {
@@ -155,55 +148,11 @@ type Selector interface {
 	Pick(ctx context.Context, provider, model string, opts cliproxyexecutor.Options, auths []*Auth) (*Auth, error)
 }
 
-type PluginScheduler interface {
-	PickAuth(context.Context, pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, bool, error)
-}
-
-// PluginSchedulerAcrossPriorities is an optional interface implemented by schedulers
-// that opt into receiving candidates across all priority tiers.
-type PluginSchedulerAcrossPriorities interface {
-	SchedulerWantsAcrossPriorities() bool
-}
-
 // PluginSchedulerContinuity is an optional interface implemented by schedulers
 // that evaluate bounded pre-admission and pre-output-429 continuity for Codex requests.
 type PluginSchedulerContinuity interface {
 	HasSchedulerContinuity() bool
 	EvaluateSchedulerContinuity(context.Context, pluginapi.SchedulerContinuityRequest) (pluginapi.SchedulerContinuityResponse, bool, error)
-}
-
-// PluginSessionBindingAdvisor is an optional interface implemented by plugin hosts
-// that advise native session affinity when creating or replacing a binding without
-// taking over full scheduling.
-type PluginSessionBindingAdvisor interface {
-	HasSessionBindingAdvisor() bool
-	AdviseSessionBinding(context.Context, pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, bool, error)
-}
-
-// PluginSessionBindingOutcomeAdvisor is an optional extension of PluginSessionBindingAdvisor
-// implemented by plugin hosts that can receive a best-effort terminal outcome notification
-// for the originating advisor instance that returned a validated recommendation.
-type PluginSessionBindingOutcomeAdvisor interface {
-	PluginSessionBindingAdvisor
-	AdviseSessionBindingWithOutcome(context.Context, pluginapi.SchedulerPickRequest) (pluginapi.SchedulerPickResponse, bool, func(result string, selectionID string), error)
-}
-
-// PluginSessionBindingRestorer is an optional interface implemented by plugin hosts
-// that restore eligible explicit native session bindings after a proxy restart and
-// synchronize committed bindings and explicit releases with persisted plugin hints.
-type PluginSessionBindingRestorer interface {
-	HasSessionBindingRestorer() bool
-	LookupSessionBindingRestore(context.Context, pluginapi.SessionBindingRestoreLookupRequest) (pluginapi.SessionBindingRestoreLookupResponse, bool, func(observedAt, expiresAt time.Time, crossAccount bool, stillValid func() bool), error)
-	ObserveSessionBindingCommitted(pluginapi.SessionBindingRestoreEvent, func() bool)
-	ReleaseSessionBindingRestore(context.Context, pluginapi.SessionBindingRestoreReleaseEvent)
-}
-
-type pluginSchedulerState interface {
-	HasScheduler() bool
-}
-
-type pluginSchedulerPriorityPool interface {
-	SchedulerWantsAllPriorityCandidates() bool
 }
 
 // StoppableSelector is an optional interface for selectors that hold resources.
@@ -284,9 +233,7 @@ type Manager struct {
 	startedAt time.Time
 	// selectorGeneration increments whenever SetSelector replaces m.selector so stale
 	// restore confirmations and commit observations from a superseded selector are dropped.
-	selectorGeneration atomic.Uint64
-	// pluginScheduler runs outside m.mu before falling back to native selection.
-	pluginScheduler     PluginScheduler
+	selectorGeneration  atomic.Uint64
 	homePluginExecutors HomePluginExecutorResolver
 	// continuityClock overrides time.Now and timer waiting in unit tests.
 	continuityClock continuityClock
@@ -326,10 +273,6 @@ type Manager struct {
 
 	// Optional HTTP RoundTripper provider injected by host.
 	rtProvider RoundTripperProvider
-
-	// Eligibility checks can already hold mu while reading the plugin route.
-	pluginRefresherMu sync.RWMutex
-	pluginRefresher   PluginAuthRefresher
 
 	// Auto refresh state
 	refreshCancel context.CancelFunc

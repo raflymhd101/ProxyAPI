@@ -8,7 +8,6 @@ import (
 
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
@@ -34,8 +33,6 @@ func (h *recordingInterceptorHost7499) InterceptResponse(context.Context, plugin
 func (h *recordingInterceptorHost7499) InterceptStreamChunk(context.Context, pluginapi.StreamChunkInterceptRequest) pluginapi.StreamChunkInterceptResponse {
 	return pluginapi.StreamChunkInterceptResponse{}
 }
-
-var _ handlers.PluginInterceptorHost = (*recordingInterceptorHost7499)(nil)
 
 // stubProviderExecutor7499 is a minimal ProviderExecutor used to prove config
 // apply preserves a caller-installed wrapper for a built-in provider.
@@ -259,29 +256,5 @@ func TestIssue7499OnConfigAppliedNotCalledOnRejectedUpdate(t *testing.T) {
 
 	if hookCalls != 0 {
 		t.Fatalf("OnConfigApplied calls = %d, want 0 for rejected config", hookCalls)
-	}
-}
-
-// TestIssue7499WithPluginInterceptorHost verifies the builder accepts any
-// handlers.PluginInterceptorHost implementation and records it so the API
-// server forwards the embedder host instead of forcing the internal plugin host
-// onto handlers across startup and reload.
-func TestIssue7499WithPluginInterceptorHost(t *testing.T) {
-	tmpDir := t.TempDir()
-	host := &recordingInterceptorHost7499{}
-
-	service, errBuild := NewBuilder().
-		WithConfig(&config.Config{AuthDir: tmpDir}).
-		WithConfigPath(tmpDir + "/config.yaml").
-		WithPluginInterceptorHost(host).
-		Build()
-	if errBuild != nil {
-		t.Fatalf("Build() error = %v", errBuild)
-	}
-	if service == nil {
-		t.Fatal("Build() returned nil service")
-	}
-	if service.pluginInterceptorHost != host {
-		t.Fatalf("service plugin interceptor host = %#v, want %#v", service.pluginInterceptorHost, host)
 	}
 }

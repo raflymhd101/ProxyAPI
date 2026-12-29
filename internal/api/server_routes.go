@@ -33,7 +33,6 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers/openai"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -280,66 +279,6 @@ func (s *Server) setupRoutes() {
 	// Management routes are registered lazily by registerManagementRoutes when a secret is configured.
 }
 
-func (s *Server) codexAlphaSearchModelRouterHost() handlers.PluginModelRouterHost {
-	if s == nil {
-		return nil
-	}
-	if s.pluginHost != nil {
-		return s.pluginHost
-	}
-	if s.handlers != nil {
-		if host := s.handlers.ModelRouterHostSnapshot(); host != nil {
-			return host
-		}
-	}
-	return nil
-}
-
-func (s *Server) codexAlphaSearchSelectionModel(ctx context.Context, c *gin.Context, body []byte, model string) (string, error) {
-	host := s.codexAlphaSearchModelRouterHost()
-	if host == nil {
-		return model, nil
-	}
-
-	var headers http.Header
-	queryValues := make(map[string][]string)
-	requestPath := ""
-	if c != nil && c.Request != nil {
-		headers = c.Request.Header.Clone()
-		if c.Request.URL != nil {
-			queryValues = c.Request.URL.Query()
-			requestPath = c.Request.URL.Path
-		}
-	}
-	metadata := map[string]any{
-		coreexecutor.RequestedModelMetadataKey: model,
-	}
-	if requestPath != "" {
-		metadata[coreexecutor.RequestPathMetadataKey] = requestPath
-	}
-	if callerScope := handlers.RequestCallerScope(c); callerScope != "" {
-		metadata[coreexecutor.CallerScopeMetadataKey] = callerScope
-	}
-	resp, handled := host.RouteModel(ctx, pluginapi.ModelRouteRequest{
-		SourceFormat:   codexAlphaSearchSourceFormat,
-		RequestedModel: model,
-		Headers:        headers,
-		Query:          queryValues,
-		Body:           body,
-		Metadata:       metadata,
-	})
-	if !handled || !resp.Handled {
-		return model, nil
-	}
-	if resp.TargetKind != pluginapi.ModelRouteTargetProvider || !strings.EqualFold(strings.TrimSpace(resp.Target), "codex") {
-		return "", fmt.Errorf("unsupported Codex Alpha Search model route target %q (%q)", resp.TargetKind, resp.Target)
-	}
-	if targetModel := strings.TrimSpace(resp.TargetModel); targetModel != "" {
-		return targetModel, nil
-	}
-	return model, nil
-}
-
 func sanitizeCodexAlphaSearchBody(body []byte) []byte {
 	var payload map[string]json.RawMessage
 	if errUnmarshal := json.Unmarshal(body, &payload); errUnmarshal != nil || payload == nil {
@@ -437,12 +376,7 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 	}
 	ctx := context.WithValue(c.Request.Context(), "gin", c)
 	ctx = handlers.EnrichContextWithSessionHierarchy(ctx, selectionHeaders, body, selectionMetadata)
-	selectionModel, errRoute := s.codexAlphaSearchSelectionModel(ctx, c, body, strings.TrimSpace(routing.Model))
-	if errRoute != nil {
-		log.WithError(errRoute).Warn("codex alpha search: model router returned an unsupported target")
-		c.JSON(clienterror.HTTPStatusFromErrorOr(errRoute, http.StatusServiceUnavailable), gin.H{"error": errRoute.Error()})
-		return
-	}
+	selectionModel := strings.TrimSpace(routing.Model)
 	selectionOpts := coreexecutor.Options{Headers: selectionHeaders, OriginalRequest: body, Metadata: selectionMetadata}
 	var selection *auth.HomeDispatchSelection
 	var selected *auth.Auth

@@ -1,7 +1,6 @@
 package executor
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 
@@ -122,57 +121,6 @@ type Request struct {
 	Metadata map[string]any
 }
 
-// RequestBeforeAuthInterceptor rewrites a follow-up request on a bound session before after-auth interception.
-type RequestBeforeAuthInterceptor func(context.Context, RequestAfterAuthInterceptRequest) RequestAfterAuthInterceptResponse
-
-// RequestAfterAuthInterceptor rewrites a request after credential selection and before executor translation.
-type RequestAfterAuthInterceptor func(context.Context, RequestAfterAuthInterceptRequest) RequestAfterAuthInterceptResponse
-
-// RequestAfterAuthInterceptRequest describes a selected-auth request before executor translation.
-type RequestAfterAuthInterceptRequest struct {
-	// SourceFormat is the original client protocol format.
-	SourceFormat sdktranslator.Format
-	// ToFormat is the selected upstream protocol format.
-	ToFormat sdktranslator.Format
-	// Model is the selected upstream model for this attempt.
-	Model string
-	// RequestedModel is the client-requested model before alias/model-pool rewriting.
-	RequestedModel string
-	// Stream reports whether the request expects streaming output.
-	Stream bool
-	// Headers contains the current upstream request headers.
-	Headers http.Header
-	// Body contains the current request payload. Treat it as read-only; modifications must be returned in RequestAfterAuthInterceptResponse.Body.
-	Body []byte
-	// Metadata is a best-effort cloned context snapshot. Treat it as read-only and JSON-like.
-	Metadata map[string]any
-}
-
-// RequestAfterAuthInterceptResponse returns selected-auth request modifications.
-type RequestAfterAuthInterceptResponse struct {
-	// Path optionally overrides the inbound request path in Options.Metadata[RequestPathMetadataKey].
-	Path string
-	// Headers replaces matching current request headers and preserves headers not mentioned here.
-	Headers http.Header
-	// Body replaces the current request body only when non-empty.
-	Body []byte
-	// ClearHeaders explicitly removes current request headers before Headers is applied.
-	ClearHeaders []string
-	// Terminate prevents the selected executor from receiving the request.
-	Terminate bool
-	// TerminateScope narrows Terminate for after-auth interceptors.
-	// Empty or "request" terminates the whole request; "credential" refuses only
-	// the selected credential for this request so selection continues with the
-	// next candidate. Unknown values behave as "request".
-	TerminateScope string
-	// StatusCode is the downstream HTTP status used when Terminate is true.
-	StatusCode int
-	// ResponseHeaders contains downstream response headers used when Terminate is true.
-	ResponseHeaders http.Header
-	// ResponseBody contains the downstream response body used when Terminate is true.
-	ResponseBody []byte
-}
-
 // RequestTerminatedError carries a plugin-defined downstream response without executing upstream.
 type RequestTerminatedError struct {
 	HTTPStatus int
@@ -208,117 +156,6 @@ func (e *RequestTerminatedError) ResponseBody() []byte {
 	return append([]byte(nil), e.Body...)
 }
 
-// WebSocketResponseEvent describes an upstream WebSocket response event received during execution.
-type WebSocketResponseEvent struct {
-	RequestID      string
-	TraceID        string
-	SourceFormat   string
-	Model          string
-	RequestedModel string
-	Provider       string
-	AuthID         string
-	AuthLabel      string
-	AuthType       string
-	AccountID      string
-	EventType      string
-	Payload        []byte
-	Metadata       map[string]any
-}
-
-// WebSocketResponseObserver receives upstream WebSocket response events during execution.
-type WebSocketResponseObserver func(context.Context, WebSocketResponseEvent)
-
-// CompactionUsage carries token usage counters reported by a compaction hook.
-type CompactionUsage struct {
-	InputTokens     int
-	OutputTokens    int
-	TotalTokens     int
-	CachedTokens    int
-	ReasoningTokens int
-}
-
-// CompactionHookRequest describes a local Responses compaction turn for an executor hook.
-type CompactionHookRequest struct {
-	Provider             string
-	Model                string
-	BaseModel            string
-	RequestedModel       string
-	SourceFormat         string
-	Alt                  string
-	Stream               bool
-	Headers              http.Header
-	Body                 []byte
-	DefaultSummaryPrompt string
-	Metadata             map[string]any
-}
-
-// CompactionHookResponse returns a compaction hook decision.
-type CompactionHookResponse struct {
-	Handled          bool
-	SummaryPrompt    string
-	SummaryBody      []byte
-	Summary          string
-	EncryptedContent string
-	ItemID           string
-	ResponseID       string
-	Headers          http.Header
-	Usage            *CompactionUsage
-	Reject           bool
-	RejectStatusCode int
-	RejectMessage    string
-	// NestedExecution reports that the hook performed an internal host model execution,
-	// so the caller must not double-publish usage for the same summary turn.
-	NestedExecution bool
-}
-
-// CompactionSealHookRequest asks a compaction hook to seal summary text into an opaque capsule.
-type CompactionSealHookRequest struct {
-	Provider       string
-	Model          string
-	BaseModel      string
-	RequestedModel string
-	Summary        string
-	Metadata       map[string]any
-}
-
-// CompactionSealHookResponse returns a hook-sealed compaction capsule.
-type CompactionSealHookResponse struct {
-	Handled          bool
-	EncryptedContent string
-	ItemID           string
-	ResponseID       string
-}
-
-// CompactionExpandHookRequest asks a compaction hook to recognize and expand a custom compaction item.
-type CompactionExpandHookRequest struct {
-	Provider         string
-	Model            string
-	BaseModel        string
-	RequestedModel   string
-	ItemID           string
-	EncryptedContent string
-	RawItem          []byte
-	Metadata         map[string]any
-}
-
-// CompactionExpandHookResponse returns the expanded replay content for a custom compaction item.
-type CompactionExpandHookResponse struct {
-	Handled          bool
-	Summary          string
-	ReplacementItems [][]byte
-	Reject           bool
-	RejectStatusCode int
-	RejectMessage    string
-}
-
-// CompactionHooks lets plugins participate in local Responses compaction summary generation,
-// capsule sealing, and replay expansion while keeping executor routing, auth, usage, and Home intact.
-type CompactionHooks struct {
-	Compact func(context.Context, CompactionHookRequest) CompactionHookResponse
-	Seal    func(context.Context, CompactionSealHookRequest) CompactionSealHookResponse
-	Expand  func(context.Context, CompactionExpandHookRequest) CompactionExpandHookResponse
-}
-
 // Options controls execution behavior for both streaming and non-streaming calls.
 type Options struct {
 	// Stream toggles streaming mode.
@@ -345,15 +182,6 @@ type Options struct {
 	// WebsocketCallerScope records frontend authentication before Home dispatch updates
 	// the usage identity. An empty captured scope delegates to the forwarded credentials.
 	WebsocketCallerScope *string
-	// RequestBeforeAuthInterceptor runs before after-auth interception on bound follow-up turns.
-	RequestBeforeAuthInterceptor RequestBeforeAuthInterceptor
-	// RequestAfterAuthInterceptor runs after credential selection and before executor translation.
-	RequestAfterAuthInterceptor RequestAfterAuthInterceptor
-	// WebSocketResponseObserver receives upstream WebSocket response events during execution.
-	WebSocketResponseObserver WebSocketResponseObserver
-	// CompactionHooks optionally allows plugins to take over local Responses compaction
-	// summary generation, capsule sealing, and replay expansion.
-	CompactionHooks *CompactionHooks
 	// ExecutionLifecycle owns Home-dispatched execution resources. Executors must not add it to request metadata.
 	ExecutionLifecycle ExecutionLifecycle
 	// ProxyURL overrides the credential and global proxy for this execution only.

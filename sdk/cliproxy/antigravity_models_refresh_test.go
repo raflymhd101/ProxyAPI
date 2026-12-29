@@ -11,7 +11,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
 )
@@ -63,12 +62,14 @@ func TestAntigravityStalledAccountDoesNotBlockOtherRetries(t *testing.T) {
 	})
 }
 
-func TestAntigravityPluginRefreshDoesNotWaitForProbe(t *testing.T) {
+func TestAntigravityShutdownCancelsServiceProbes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		resetAntigravityCapabilityCache()
 		defer resetAntigravityCapabilityCache()
-		svc := &Service{cfg: &config.Config{}, coreManager: coreauth.NewManager(nil, nil, nil), pluginHost: pluginhost.New()}
-		auth, errRegister := svc.coreManager.Register(t.Context(), antigravityTestAuth("plugin-refresh-stall", "https://refresh.invalid"))
+		lifetime, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		svc := &Service{cfg: &config.Config{}, coreManager: coreauth.NewManager(nil, nil, nil), antigravityContext: lifetime, runCancel: cancel}
+		auth, errRegister := svc.coreManager.Register(t.Context(), antigravityTestAuth("shutdown-probe", "https://refresh.invalid"))
 		if errRegister != nil {
 			t.Fatal(errRegister)
 		}
@@ -81,23 +82,18 @@ func TestAntigravityPluginRefreshDoesNotWaitForProbe(t *testing.T) {
 			return nil, r.Context().Err()
 		})
 		defer func() { http.DefaultTransport = transport }()
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan struct{})
-		go func() { defer close(done); svc.refreshPluginModelRegistrations(ctx) }()
+		svc.registerModelsForAuth(t.Context(), auth)
 		<-started
-		synctest.Wait()
-		completed := false
-		select {
-		case <-done:
-			completed = true
-		default:
-		}
+		errShutdown := svc.Shutdown(t.Context())
+		cancelled := lifetime.Err() != nil
 		cancel()
-		<-done
 		svc.WaitAntigravityProbes()
 		synctest.Wait()
-		if !completed {
-			t.Fatal("plugin refresh waits for an unfinished background probe")
+		if errShutdown != nil {
+			t.Fatal(errShutdown)
+		}
+		if !cancelled {
+			t.Fatal("shutdown did not cancel the service probe lifetime")
 		}
 	})
 }
@@ -110,7 +106,7 @@ func TestAntigravityRefreshBoundsQueuedWorkAndCancels(t *testing.T) {
 		slots := antigravityProbeSlots
 		antigravityProbeSlots = make(chan struct{}, cap(slots))
 		defer func() { antigravityProbeSlots = slots }()
-		svc := &Service{cfg: &config.Config{}, coreManager: coreauth.NewManager(nil, nil, nil), pluginHost: pluginhost.New()}
+		svc := &Service{cfg: &config.Config{}, coreManager: coreauth.NewManager(nil, nil, nil)}
 		for range cap(antigravityProbeSlots) {
 			antigravityProbeSlots <- struct{}{}
 		}
@@ -160,42 +156,6 @@ func TestAntigravityRefreshBoundsQueuedWorkAndCancels(t *testing.T) {
 		}
 		if remaining != 0 || len(antigravityProbeSlots) != 0 {
 			t.Fatal("canceled refresh retained tasks or network slots")
-		}
-	})
-}
-
-func TestAntigravityShutdownCancelsServiceProbes(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		resetAntigravityCapabilityCache()
-		defer resetAntigravityCapabilityCache()
-		lifetime, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		svc := &Service{cfg: &config.Config{}, coreManager: coreauth.NewManager(nil, nil, nil), antigravityContext: lifetime, runCancel: cancel}
-		auth, errRegister := svc.coreManager.Register(t.Context(), antigravityTestAuth("shutdown-probe", "https://refresh.invalid"))
-		if errRegister != nil {
-			t.Fatal(errRegister)
-		}
-		defer GlobalModelRegistry().UnregisterClient(auth.ID)
-		started := make(chan struct{})
-		transport := http.DefaultTransport
-		http.DefaultTransport = antigravityReviewTransport(func(r *http.Request) (*http.Response, error) {
-			close(started)
-			<-r.Context().Done()
-			return nil, r.Context().Err()
-		})
-		defer func() { http.DefaultTransport = transport }()
-		svc.registerModelsForAuth(t.Context(), auth)
-		<-started
-		errShutdown := svc.Shutdown(t.Context())
-		cancelled := lifetime.Err() != nil
-		cancel()
-		svc.WaitAntigravityProbes()
-		synctest.Wait()
-		if errShutdown != nil {
-			t.Fatal(errShutdown)
-		}
-		if !cancelled {
-			t.Fatal("shutdown did not cancel the service probe lifetime")
 		}
 	})
 }

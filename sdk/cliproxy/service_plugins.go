@@ -6,14 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -37,19 +32,9 @@ type modelRegistrationTask struct {
 
 type executorRegistrationOptions struct {
 	includeBaseline   bool
-	includePlugins    bool
 	forceReplaceAuths bool
 	auths             []*coreauth.Auth
 }
-
-var registerPluginExecutors = func(host *pluginhost.Host, manager *coreauth.Manager) {
-	if host == nil || manager == nil {
-		return
-	}
-	host.RegisterExecutors(manager, registry.GetGlobalRegistry())
-}
-
-var supportPluginHeaderValue = pluginhost.SupportPluginHeaderValue
 
 // modelRegistrationTaskHook, if set, runs after auth-update commits and before
 // model registration workers start. Tests use it to prove registration no longer
@@ -61,6 +46,32 @@ var modelRegistrationTaskHook func()
 // concurrent auth updates before batch registration finishes.
 var modelRegistrationTaskPostRunHook func(authID string)
 
+// refreshAuthRuntime re-registers executors and models for every known auth so
+// config changes (exclusions, aliases, Home mode) reach existing credentials,
+// then rebuilds the scheduler.
+func (s *Service) refreshAuthRuntime(ctx context.Context) {
+	if s == nil || s.coreManager == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.cfgMu.RLock()
+	homeEnabled := s.cfg != nil && s.cfg.Home.Enabled
+	s.cfgMu.RUnlock()
+	s.registerAvailableExecutors(ctx, executorRegistrationOptions{
+		includeBaseline: homeEnabled,
+		auths:           s.coreManager.List(),
+	})
+	// Native capability probes refresh their scheduler entries asynchronously;
+	// startup and config updates must not wait for network I/O.
+	s.registerModelsForAuthBatch(ctx, s.coreManager.List())
+	if ctx.Err() != nil {
+		return
+	}
+	s.coreManager.RefreshSchedulerAll()
+}
+
 // RegisterUsagePlugin registers a usage plugin on the global usage manager.
 // This allows external code to monitor API usage and token consumption.
 //
@@ -68,117 +79,6 @@ var modelRegistrationTaskPostRunHook func(authID string)
 //   - plugin: The usage plugin to register
 func (s *Service) RegisterUsagePlugin(plugin usage.Plugin) {
 	s.usageMgr().Register(plugin)
-}
-
-func (s *Service) registerPluginAuthParser() {
-	var parser PluginAuthParser
-	if s != nil && s.pluginHost != nil {
-		parser = s.pluginHost
-	}
-	sdkAuth.RegisterPluginAuthParser(parser)
-	if watcher := s.currentWatcher(); watcher != nil {
-		watcher.SetPluginAuthParser(parser)
-	}
-}
-
-func (s *Service) syncPluginRuntime(ctx context.Context) {
-	if !s.syncPluginRuntimeConfig(ctx) {
-		return
-	}
-	s.syncPluginModelRuntime(ctx)
-}
-
-func (s *Service) syncPluginRuntimeConfig(ctx context.Context) bool {
-	if s == nil {
-		sdkAuth.RegisterPluginAuthParser(nil)
-		return false
-	}
-	s.cfgMu.RLock()
-	cfg := s.cfg
-	s.cfgMu.RUnlock()
-	return s.syncPluginRuntimeConfigForConfig(ctx, cfg)
-}
-
-func (s *Service) syncPluginRuntimeConfigForConfig(ctx context.Context, cfg *config.Config) bool {
-	if s == nil {
-		sdkAuth.RegisterPluginAuthParser(nil)
-		return false
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if errContext := ctx.Err(); errContext != nil {
-		return false
-	}
-
-	if s.pluginHost != nil {
-		s.pluginHost.ApplyConfig(ctx, cfg)
-	}
-	if errContext := ctx.Err(); errContext != nil {
-		return false
-	}
-	if s.coreManager != nil {
-		s.coreManager.SetPluginScheduler(s.pluginHost)
-		s.coreManager.SetPluginAuthRefresher(s.pluginHost)
-	}
-	s.registerPluginAuthParser()
-	if s.pluginHost == nil {
-		sdktranslator.SetPluginHooks(nil)
-		return false
-	}
-	s.pluginHost.RegisterFrontendAuthProviders()
-	if errContext := ctx.Err(); errContext != nil {
-		return false
-	}
-	if s.accessManager != nil {
-		s.accessManager.SetProviders(sdkaccess.RegisteredProviders())
-	}
-	s.pluginHost.RegisterUsagePluginsTo(s.usageMgr())
-	if cfg != nil && cfg.Plugins.Enabled && supportPluginHeaderValue() == "1" {
-		sdktranslator.SetPluginHooks(s.pluginHost)
-	} else {
-		sdktranslator.SetPluginHooks(nil)
-	}
-	if s.server != nil {
-		s.server.RefreshPluginManagementRoutes()
-	}
-	return ctx.Err() == nil
-}
-
-func (s *Service) syncPluginModelRuntime(ctx context.Context) {
-	if s == nil || s.pluginHost == nil || s.coreManager == nil {
-		return
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	s.pluginHost.RegisterModels(ctx, registry.GetGlobalRegistry())
-	if ctx.Err() != nil {
-		return
-	}
-	s.cfgMu.RLock()
-	homeEnabled := s.cfg != nil && s.cfg.Home.Enabled
-	s.cfgMu.RUnlock()
-	s.registerAvailableExecutors(ctx, executorRegistrationOptions{
-		includeBaseline:   homeEnabled,
-		includePlugins:    true,
-		forceReplaceAuths: false,
-		auths:             s.coreManager.List(),
-	})
-	s.refreshPluginModelRegistrations(ctx)
-	if ctx.Err() != nil {
-		return
-	}
-	s.coreManager.RefreshSchedulerAll()
-}
-
-func (s *Service) refreshPluginModelRegistrations(ctx context.Context) {
-	if s == nil || s.pluginHost == nil || s.coreManager == nil {
-		return
-	}
-	// Native capability probes publish and refresh their scheduler entries
-	// asynchronously; startup and config updates must not wait for network I/O.
-	s.registerModelsForAuthBatch(ctx, s.coreManager.List())
 }
 
 func (s *Service) registerModelsForAuthBatch(ctx context.Context, auths []*coreauth.Auth) {

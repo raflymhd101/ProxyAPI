@@ -498,68 +498,6 @@ func TestFindAllAntigravityCreditsCandidateAuths_ResolvesOAuthModelAlias_Issue77
 	})
 }
 
-func TestTryAntigravityCreditsExecute_InvokesRequestAfterAuthInterceptor_Issue7757(t *testing.T) {
-	const model = "claude-sonnet-4-6"
-	reg := registry.GetGlobalRegistry()
-	authID := "ag-issue7757-interceptor"
-	reg.RegisterClient(authID, "antigravity", []*registry.ModelInfo{{ID: model}})
-	t.Cleanup(func() {
-		reg.UnregisterClient(authID)
-		SetAntigravityCreditsHint(authID, AntigravityCreditsHint{})
-	})
-
-	exec := &issue7757CreditsExecutor{}
-	m := NewManager(nil, nil, nil)
-	m.SetConfig(&internalconfig.Config{
-		QuotaExceeded: internalconfig.QuotaExceeded{AntigravityCredits: true},
-	})
-	m.RegisterExecutor(exec)
-	if _, errReg := m.Register(context.Background(), &Auth{ID: authID, Provider: "antigravity", Status: StatusActive}); errReg != nil {
-		t.Fatalf("register auth: %v", errReg)
-	}
-
-	interceptCalls := 0
-	optsPass := cliproxyexecutor.Options{
-		RequestAfterAuthInterceptor: func(_ context.Context, req cliproxyexecutor.RequestAfterAuthInterceptRequest) cliproxyexecutor.RequestAfterAuthInterceptResponse {
-			interceptCalls++
-			return cliproxyexecutor.RequestAfterAuthInterceptResponse{
-				Headers: http.Header{"X-Guard-Checked": []string{"yes"}},
-			}
-		},
-	}
-	resp, okExec, errExec := m.tryAntigravityCreditsExecute(context.Background(), cliproxyexecutor.Request{Model: model}, optsPass)
-	if errExec != nil || !okExec {
-		t.Fatalf("tryAntigravityCreditsExecute(pass) = (ok=%v, err=%v), want (true, nil)", okExec, errExec)
-	}
-	if interceptCalls != 1 {
-		t.Fatalf("interceptor calls = %d, want 1", interceptCalls)
-	}
-	if len(exec.executeHeaders) != 1 || exec.executeHeaders[0].Get("X-Guard-Checked") != "yes" {
-		t.Fatalf("upstream headers = %#v, want X-Guard-Checked=yes", exec.executeHeaders)
-	}
-	if got := string(resp.Payload); got != "credits-ok:"+authID+":"+model {
-		t.Fatalf("response payload = %q, want %q", got, "credits-ok:"+authID+":"+model)
-	}
-
-	// Verify fail-closed termination blocks upstream Execute.
-	optsDeny := cliproxyexecutor.Options{
-		RequestAfterAuthInterceptor: func(_ context.Context, _ cliproxyexecutor.RequestAfterAuthInterceptRequest) cliproxyexecutor.RequestAfterAuthInterceptResponse {
-			return cliproxyexecutor.RequestAfterAuthInterceptResponse{
-				Terminate:    true,
-				StatusCode:   http.StatusForbidden,
-				ResponseBody: []byte("blocked by guard"),
-			}
-		},
-	}
-	_, okDeny, errDeny := m.tryAntigravityCreditsExecute(context.Background(), cliproxyexecutor.Request{Model: model}, optsDeny)
-	if okDeny || errDeny == nil || statusCodeFromError(errDeny) != http.StatusForbidden {
-		t.Fatalf("tryAntigravityCreditsExecute(deny) = (ok=%v, err=%v), want (false, 403 error)", okDeny, errDeny)
-	}
-	if gotCalls := exec.ExecuteAuthIDs(); len(gotCalls) != 1 {
-		t.Fatalf("upstream Execute calls after deny = %d, want 1 (pass-through only)", len(gotCalls))
-	}
-}
-
 func TestTryAntigravityCreditsExecute_EmptyModelsSkipsPrepareRequestAuth_Issue7757(t *testing.T) {
 	const model = "claude-sonnet-4-6"
 	reg := registry.GetGlobalRegistry()

@@ -126,19 +126,12 @@ func IsAntigravityTOSPayload(status int, body string) bool {
 	return isStructuredAntigravityTOSPayload(status, body)
 }
 
-// PluginRenewalMatcher reports whether a plugin can refresh this credential.
-// Implementations must not mutate the credential or initiate a refresh.
-type PluginRenewalMatcher interface {
-	CanRefreshAuth(*Auth) bool
-}
-
 // RefreshCapabilities describes acquisition paths supplied by the host.
 // A partial scheduling projection may omit tokens that exist in the full row.
 type RefreshCapabilities struct {
 	// RemoteRenewal is true on a client that delegates renewal to Home,
 	// not on the Home process that owns the full credential.
 	RemoteRenewal       bool
-	PluginRenewal       PluginRenewalMatcher
 	RuntimeEvaluator    bool
 	AcquireMissingToken bool
 	CheckUnknownExpiry  bool
@@ -197,10 +190,9 @@ func (p RefreshPolicy) CredentialCheck(a *Auth, now time.Time, interval time.Dur
 		authDisallowsRefresh(a) || a.AuthKind() == AuthKindAPIKey {
 		return CredentialRefreshCheck{}
 	}
-	// Only resolve plugin routes when the native grant and its projection are absent.
 	missingGrant := caps.claudeRefreshUnavailable(a) && !a.hasRenewalHint(claudeRenewalHintKey) ||
 		caps.codexRefreshUnavailable(a, now) && !a.hasRenewalHint(codexRenewalHintKey)
-	if missingGrant && (caps.PluginRenewal == nil || !caps.PluginRenewal.CanRefreshAuth(a)) {
+	if missingGrant {
 		return CredentialRefreshCheck{}
 	}
 	if !caps.RuntimeEvaluator && caps.QuotaRevalidation {
@@ -275,11 +267,6 @@ func codexOuterMissingAccessToken(a *Auth) bool {
 func (m *Manager) refreshCapabilities(a *Auth) RefreshCapabilities {
 	caps := standaloneRefreshCapabilities(a)
 	caps.RemoteRenewal = m.HomeEnabled()
-	if m != nil && !caps.RemoteRenewal && !caps.RuntimeEvaluator && strings.EqualFold(authAttribute(a, AttributePluginOwned), "true") {
-		m.pluginRefresherMu.RLock()
-		caps.PluginRenewal = m.pluginRefresher
-		m.pluginRefresherMu.RUnlock()
-	}
 	return caps
 }
 

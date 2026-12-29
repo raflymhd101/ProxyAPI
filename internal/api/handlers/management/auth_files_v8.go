@@ -424,9 +424,7 @@ func (h *Handler) StartOAuthV8(c *gin.Context) {
 	case "google-ultra":
 		h.RequestGoogleUltraToken(c)
 	default:
-		if !h.ServePluginAuthURL(c) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "provider_not_found"})
-		}
+		c.JSON(http.StatusNotFound, gin.H{"error": "provider_not_found"})
 	}
 }
 
@@ -457,27 +455,6 @@ func normalizeOAuthProviderWithDomain(provider, reqDomain string) (string, bool)
 func (h *Handler) resolveTargetOAuthProvider(targetAuth *coreauth.Auth) string {
 	if targetAuth == nil {
 		return ""
-	}
-	if h != nil {
-		h.mu.Lock()
-		host := h.pluginHost
-		h.mu.Unlock()
-		if host != nil {
-			for _, key := range []string{"oauth_provider", "portal"} {
-				if targetAuth.Attributes != nil {
-					if candidate := strings.TrimSpace(targetAuth.Attributes[key]); candidate != "" && host.HasAuthProvider(candidate) {
-						return candidate
-					}
-				}
-				if targetAuth.Metadata != nil {
-					if raw, ok := targetAuth.Metadata[key].(string); ok {
-						if candidate := strings.TrimSpace(raw); candidate != "" && host.HasAuthProvider(candidate) {
-							return candidate
-						}
-					}
-				}
-			}
-		}
 	}
 	rawProvider := strings.TrimSpace(targetAuth.Provider)
 	switch strings.ToLower(rawProvider) {
@@ -517,18 +494,7 @@ func (h *Handler) oauthTargetAuthMatches(targetAuth *coreauth.Auth, requestedPro
 }
 
 func (h *Handler) oauthTargetProviderMatches(targetProvider, requestedProvider string) bool {
-	targetProvider = strings.TrimSpace(targetProvider)
-	requestedProvider = strings.TrimSpace(requestedProvider)
-	if strings.EqualFold(targetProvider, requestedProvider) {
-		return true
-	}
-	if h == nil {
-		return false
-	}
-	h.mu.Lock()
-	host := h.pluginHost
-	h.mu.Unlock()
-	return host != nil && host.SameAuthProvider(targetProvider, requestedProvider)
+	return strings.EqualFold(strings.TrimSpace(targetProvider), strings.TrimSpace(requestedProvider))
 }
 
 // ImportOAuthV8 dispatches credential import using the provider query parameter.

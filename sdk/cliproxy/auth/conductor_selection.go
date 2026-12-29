@@ -22,78 +22,6 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
-func (m *Manager) SetPluginScheduler(scheduler PluginScheduler) {
-	if m == nil {
-		return
-	}
-	m.mu.Lock()
-	m.pluginScheduler = scheduler
-	m.mu.Unlock()
-}
-
-func isPluginSchedulerActive(scheduler PluginScheduler) bool {
-	if scheduler == nil {
-		return false
-	}
-	if state, ok := scheduler.(pluginSchedulerState); ok {
-		return state.HasScheduler()
-	}
-	return true
-}
-
-type sessionBindingAdvisorContextKey struct{}
-
-func withSessionBindingAdvisor(ctx context.Context, advisor PluginSessionBindingAdvisor) context.Context {
-	if advisor == nil {
-		return ctx
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	return context.WithValue(ctx, sessionBindingAdvisorContextKey{}, advisor)
-}
-
-func sessionBindingAdvisorFromContext(ctx context.Context) PluginSessionBindingAdvisor {
-	if ctx == nil {
-		return nil
-	}
-	advisor, _ := ctx.Value(sessionBindingAdvisorContextKey{}).(PluginSessionBindingAdvisor)
-	return advisor
-}
-
-func (m *Manager) hasPluginScheduler() bool {
-	if m == nil {
-		return false
-	}
-	return isPluginSchedulerActive(m.snapshotPluginSchedulerRef())
-}
-
-func pluginSchedulerWantsAcrossPriorities(scheduler PluginScheduler) bool {
-	if scheduler == nil {
-		return false
-	}
-	if opt, ok := scheduler.(PluginSchedulerAcrossPriorities); ok && opt != nil {
-		return opt.SchedulerWantsAcrossPriorities()
-	}
-	return false
-}
-
-func (m *Manager) snapshotPluginSchedulerRef() PluginScheduler {
-	if m == nil {
-		return nil
-	}
-	m.mu.RLock()
-	scheduler := m.pluginScheduler
-	m.mu.RUnlock()
-	return scheduler
-}
-
-// PluginSchedulerWantsAcrossPriorities reports whether the configured plugin scheduler
-// opted into receiving candidates across all priority tiers.
-func (m *Manager) PluginSchedulerWantsAcrossPriorities() bool {
-	return pluginSchedulerWantsAcrossPriorities(m.snapshotPluginSchedulerRef())
-}
-
 func isBuiltInSelector(selector Selector) bool {
 	switch selector.(type) {
 	case *RoundRobinSelector, *WeightedRoundRobinSelector, *FillFirstSelector:
@@ -946,9 +874,6 @@ func (m *Manager) LookupSessionAffinity(provider, model, sessionID string) (*Aut
 	if m == nil {
 		return nil, "unsupported"
 	}
-	if m.hasPluginScheduler() {
-		return nil, "unsupported"
-	}
 	targetProvider := canonicalSchedulingProvider(provider)
 	m.mu.RLock()
 	sel := m.selector
@@ -1012,19 +937,13 @@ func (m *Manager) InvalidateSessionAffinity(sessionID string) SessionAffinityInv
 		return SessionAffinityInvalidationResult{}
 	}
 	sel := m.Selector()
-	var (
-		res                 SessionAffinityInvalidationResult
-		releasedBindingKeys []string
-	)
+	var res SessionAffinityInvalidationResult
 	if affinity, ok := sel.(*SessionAffinitySelector); ok && affinity != nil {
-		res, releasedBindingKeys = affinity.invalidateSessionWithBindingKeys(sessionID)
+		res, _ = affinity.invalidateSessionWithBindingKeys(sessionID)
 	} else if invalidator, ok := sel.(interface {
 		InvalidateSession(string) SessionAffinityInvalidationResult
 	}); ok && invalidator != nil {
 		res = invalidator.InvalidateSession(sessionID)
-	}
-	if res.Active {
-		m.releasePluginSessionBindingsForSession(sessionID, releasedBindingKeys...)
 	}
 	return res
 }
@@ -1044,9 +963,6 @@ func (m *Manager) InvalidateAuthSessionAffinity(authID string) SessionAffinityIn
 	} else if invalidator, ok := sel.(interface{ InvalidateAuth(string) }); ok && invalidator != nil {
 		invalidator.InvalidateAuth(authID)
 		res = SessionAffinityInvalidationResult{Active: true}
-	}
-	if res.Active {
-		m.releasePluginSessionBindingsForAuth(authID)
 	}
 	return res
 }
@@ -1567,35 +1483,6 @@ func filterAuthsExcluding(auths []*Auth, excluded map[string]struct{}) []*Auth {
 		filtered = append(filtered, candidate)
 	}
 	return filtered
-}
-
-func (m *Manager) pickViaPluginScheduler(ctx context.Context, plan PluginSchedulerPlan, provider string, providers []string, model string, opts cliproxyexecutor.Options, tried map[string]struct{}, candidates []*Auth) (*Auth, bool, map[string]struct{}, error) {
-	clearSchedulerSelectionID(opts.Metadata)
-	decision, errPick := plan.Pick(ctx, PluginSchedulerRequest{
-		Provider: provider, Providers: providers, Model: model, Options: opts, Candidates: candidates,
-	})
-	if errPick != nil {
-		return nil, true, nil, errPick
-	}
-	if decision.SelectionID != "" {
-		opts.EnsureMetadata()[cliproxyexecutor.SelectionIDMetadataKey] = decision.SelectionID
-	}
-	if decision.Auth != nil {
-		return decision.Auth, true, nil, nil
-	}
-	if decision.DelegateBuiltin == "" {
-		return nil, false, decision.Excluded, nil
-	}
-	strategy := schedulerStrategyRoundRobin
-	if decision.DelegateBuiltin == pluginapi.SchedulerBuiltinFillFirst {
-		strategy = schedulerStrategyFillFirst
-	}
-	effectiveTried := mergeTriedAuthIDs(tried, decision.Excluded)
-	selected, handledBuiltin, errBuiltin := m.pickViaBuiltinScheduler(ctx, strategy, strings.ToLower(strings.TrimSpace(provider)), providers, model, opts, effectiveTried)
-	if errBuiltin != nil || !handledBuiltin || selected == nil {
-		clearSchedulerSelectionID(opts.Metadata)
-	}
-	return selected, handledBuiltin, decision.Excluded, errBuiltin
 }
 
 func (m *Manager) authSupportsRouteModel(registryRef *registry.ModelRegistry, auth *Auth, routeModel string) bool {
@@ -2634,16 +2521,9 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 
 	pinnedAuthID := pinnedAuthIDFromMetadata(opts.Metadata)
 	eligibility := authSelectionEligibilityForRequest(ctx, opts)
-	pluginScheduler := m.snapshotPluginSchedulerRef()
-	schedulerPlan := NewPluginSchedulerPlan(pluginScheduler)
-	schedulerAcross := schedulerPlan.AllPriorities
-	pluginSchedulerActive := isPluginSchedulerActive(pluginScheduler)
-	sessionBindingAdvisor, _ := pluginScheduler.(PluginSessionBindingAdvisor)
-	sessionBindingRestorer := snapshotSessionBindingRestorer(pluginScheduler)
 
 	m.mu.RLock()
 	selector := m.selector
-	selectorGen := m.selectorGeneration.Load()
 	opts.Metadata[cliproxyexecutor.SessionAffinityModelMetadataKey] = selectionArgForSelector(selector, model)
 	executor, okExecutor := m.executorLocked(provider)
 	if !okExecutor {
@@ -2706,19 +2586,18 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 		candidates = append(candidates, candidate)
 	}
 	isAntigravityKeepalive := !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider})
-	canInspectUnavailableAffinity := hasAffinity && affinitySelector != nil && (affinitySelector.rebindNeverForModel(model) || isAntigravityKeepalive) && (!pluginSchedulerActive || isAntigravityKeepalive)
+	canInspectUnavailableAffinity := hasAffinity && affinitySelector != nil && (affinitySelector.rebindNeverForModel(model) || isAntigravityKeepalive)
 	if len(candidates) == 0 && !canInspectUnavailableAffinity {
 		m.mu.RUnlock()
 		return nil, nil, eligibility.noCandidateError(tried, skippedImageGenDisabled)
 	}
 	now := time.Now()
 	var (
-		available     []*Auth
 		selectorAuths []*Auth
 		errAvailable  error
 	)
 	if len(candidates) > 0 {
-		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now, schedulerAcross, opts.Headers)
+		_, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now, false, opts.Headers)
 		if errAvailable != nil && !canInspectUnavailableAffinity {
 			m.mu.RUnlock()
 			m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, tried, errAvailable)
@@ -2739,113 +2618,29 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 
 	var (
 		selected *Auth
-		handled  bool
-		excluded map[string]struct{}
 		errPick  error
 	)
-	if !isAntigravityKeepalive {
-		selected, handled, excluded, errPick = m.pickViaPluginScheduler(ctx, schedulerPlan, provider, []string{provider}, model, opts, tried, available)
+	effectiveTried := tried
+	transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinitySnapshots, model, opts, now)
+	selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
+	selectorCtx = withSessionAffinityTransientAuthIDs(selectorCtx, transientAuthIDs)
+	if accountingAuths != nil {
+		selectorCtx = context.WithValue(selectorCtx, weightedAccountingPoolKey{}, accountingAuths)
 	}
-	effectiveTried := mergeTriedAuthIDs(tried, excluded)
+	selected, errPick = selector.Pick(selectorCtx, provider, selectionArgForSelector(selector, model), opts, selectorAuths)
 	if errPick != nil {
+		if isAuthNotFoundError(errPick) && !isUnboundKeepaliveError(errPick) {
+			if errAvailable != nil {
+				errPick = errAvailable
+			} else if len(candidates) == 0 {
+				errPick = &Error{Code: "auth_not_found", Message: "no auth available"}
+			}
+		}
+		if isBuiltInSelector(selector) {
+			errPick = restoreModelCooldownErrorModel(errPick, model)
+		}
 		m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, effectiveTried, errPick)
 		return nil, nil, errPick
-	}
-	if !handled {
-		if len(excluded) > 0 {
-			candidates = filterAuthsExcluding(candidates, excluded)
-			accountingCandidates = filterAuthsExcluding(accountingCandidates, excluded)
-			affinityCandidates = filterAuthsExcluding(affinityCandidates, excluded)
-			if len(candidates) == 0 {
-				return nil, nil, &Error{Code: "auth_not_found", Message: "no auth available"}
-			}
-			now = time.Now()
-			m.mu.RLock()
-			_, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now, schedulerAcross, opts.Headers)
-			if errAvailable != nil {
-				m.mu.RUnlock()
-				m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, effectiveTried, errAvailable)
-				return nil, nil, errAvailable
-			}
-			if trackPinnedAccounting {
-				fullAvailable, _, errAccounting := m.availableAuthsForSelector(ctx, selector, accountingCandidates, provider, model, now, true, opts.Headers)
-				if errAccounting != nil {
-					m.mu.RUnlock()
-					return nil, nil, errAccounting
-				}
-				accountingAuths = fullAvailable
-			} else {
-				accountingAuths = nil
-			}
-			affinitySnapshots = cloneAuthSlice(affinityCandidates)
-			m.mu.RUnlock()
-		}
-		transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinitySnapshots, model, opts, now)
-		selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
-		selectorCtx = withSessionAffinityTransientAuthIDs(selectorCtx, transientAuthIDs)
-		if sessionBindingAdvisor != nil {
-			selectorCtx = withSessionBindingAdvisor(selectorCtx, sessionBindingAdvisor)
-		}
-		if sessionBindingRestorer != nil {
-			selectorCtx = withSessionBindingRestorer(selectorCtx, sessionBindingRestorer)
-			selectorCtx = withSessionBindingRestoreLiveEvaluator(selectorCtx, &sessionBindingRestoreLiveEvaluator{
-				isSelectorCurrent: func() bool {
-					return m.selectorGeneration.Load() == selectorGen
-				},
-				refreshCandidates: func(checkNow time.Time) ([]*Auth, []*Auth, map[string]struct{}, error) {
-					m.mu.RLock()
-					liveCandidates := make([]*Auth, 0, len(m.auths))
-					liveAffinity := make([]*Auth, 0, len(m.auths))
-					for _, cand := range m.auths {
-						if cand == nil || isAuthDisabled(cand) || canonicalSchedulingProvider(executorKeyFromAuth(cand)) != targetKey {
-							continue
-						}
-						if !eligibility.allows(cand, model) {
-							continue
-						}
-						if modelKey != "" && !m.authSupportsRouteModel(registryRef, cand, model) {
-							continue
-						}
-						liveAffinity = append(liveAffinity, cand)
-						if _, used := effectiveTried[cand.ID]; used {
-							continue
-						}
-						liveCandidates = append(liveCandidates, cand)
-					}
-					affinityCopy := cloneAuthSlice(liveAffinity)
-					if len(liveCandidates) == 0 {
-						m.mu.RUnlock()
-						freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
-						return nil, affinityCopy, freshTransient, &Error{Code: "auth_not_found", Message: "no auth available"}
-					}
-					_, freshSelectorAuths, errFresh := m.availableAuthsForSelector(ctx, selector, liveCandidates, provider, model, checkNow, schedulerAcross, opts.Headers)
-					m.mu.RUnlock()
-					freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
-					if errFresh != nil {
-						return nil, affinityCopy, freshTransient, errFresh
-					}
-					return freshSelectorAuths, affinityCopy, freshTransient, nil
-				},
-			})
-		}
-		if accountingAuths != nil {
-			selectorCtx = context.WithValue(selectorCtx, weightedAccountingPoolKey{}, accountingAuths)
-		}
-		selected, errPick = selector.Pick(selectorCtx, provider, selectionArgForSelector(selector, model), opts, selectorAuths)
-		if errPick != nil {
-			if isAuthNotFoundError(errPick) && !isUnboundKeepaliveError(errPick) {
-				if errAvailable != nil {
-					errPick = errAvailable
-				} else if len(candidates) == 0 {
-					errPick = &Error{Code: "auth_not_found", Message: "no auth available"}
-				}
-			}
-			if isBuiltInSelector(selector) {
-				errPick = restoreModelCooldownErrorModel(errPick, model)
-			}
-			m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, effectiveTried, errPick)
-			return nil, nil, errPick
-		}
 	}
 	if selected == nil {
 		return nil, nil, &Error{Code: "auth_not_found", Message: "selector returned no auth"}
@@ -3057,7 +2852,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
 	opts.Metadata[cliproxyexecutor.SessionAffinityModelMetadataKey] = model
 	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider([]string{provider}))
 
-	if opts.SourceFormat == translator.FormatOpenAIDecisions || m.hasPluginScheduler() || !m.useSchedulerFastPath() {
+	if opts.SourceFormat == translator.FormatOpenAIDecisions || !m.useSchedulerFastPath() {
 		return m.pickNextLegacy(ctx, provider, model, opts, tried)
 	}
 	eligibility := authSelectionEligibilityForRequest(ctx, opts)
@@ -3203,16 +2998,9 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 	if len(providerSet) == 0 {
 		return nil, nil, "", &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
-	pluginScheduler := m.snapshotPluginSchedulerRef()
-	schedulerPlan := NewPluginSchedulerPlan(pluginScheduler)
-	schedulerAcross := schedulerPlan.AllPriorities
-	pluginSchedulerActive := isPluginSchedulerActive(pluginScheduler)
-	sessionBindingAdvisor, _ := pluginScheduler.(PluginSessionBindingAdvisor)
-	sessionBindingRestorer := snapshotSessionBindingRestorer(pluginScheduler)
 
 	m.mu.RLock()
 	selector := m.selector
-	selectorGen := m.selectorGeneration.Load()
 	opts.Metadata[cliproxyexecutor.SessionAffinityModelMetadataKey] = selectionArgForSelector(selector, model)
 	candidates := make([]*Auth, 0, len(m.auths))
 	modelKey := strings.TrimSpace(model)
@@ -3279,19 +3067,18 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		candidates = append(candidates, candidate)
 	}
 	isAntigravityKeepalive := !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider(providers)
-	canInspectUnavailableAffinity := hasAffinity && affinitySelector != nil && (affinitySelector.rebindNeverForModel(model) || isAntigravityKeepalive) && (!pluginSchedulerActive || isAntigravityKeepalive)
+	canInspectUnavailableAffinity := hasAffinity && affinitySelector != nil && (affinitySelector.rebindNeverForModel(model) || isAntigravityKeepalive)
 	if len(candidates) == 0 && !canInspectUnavailableAffinity {
 		m.mu.RUnlock()
 		return nil, nil, "", eligibility.noCandidateError(tried, skippedImageGenDisabled)
 	}
 	now := time.Now()
 	var (
-		available     []*Auth
 		selectorAuths []*Auth
 		errAvailable  error
 	)
 	if len(candidates) > 0 {
-		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, schedulerAcross, opts.Headers)
+		_, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, false, opts.Headers)
 		if errAvailable != nil && !canInspectUnavailableAffinity {
 			m.mu.RUnlock()
 			m.warnLogAuthUnavailable(ctx, providers, model, opts, tried, errAvailable)
@@ -3312,138 +3099,47 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 
 	var (
 		selected *Auth
-		handled  bool
-		excluded map[string]struct{}
 		errPick  error
 	)
-	if !isAntigravityKeepalive {
-		selected, handled, excluded, errPick = m.pickViaPluginScheduler(ctx, schedulerPlan, "mixed", providers, model, opts, tried, available)
+	effectiveTried := tried
+	transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinitySnapshots, model, opts, now)
+	selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
+	selectorCtx = withSessionAffinityTransientAuthIDs(selectorCtx, transientAuthIDs)
+	if accountingAuths != nil {
+		selectorCtx = context.WithValue(selectorCtx, weightedAccountingPoolKey{}, accountingAuths)
 	}
-	effectiveTried := mergeTriedAuthIDs(tried, excluded)
-	if errPick != nil {
-		m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errPick)
-		return nil, nil, "", errPick
-	}
-	if !handled {
-		if len(excluded) > 0 {
-			candidates = filterAuthsExcluding(candidates, excluded)
-			accountingCandidates = filterAuthsExcluding(accountingCandidates, excluded)
-			affinityCandidates = filterAuthsExcluding(affinityCandidates, excluded)
-			if len(candidates) == 0 {
-				return nil, nil, "", &Error{Code: "auth_not_found", Message: "no auth available"}
-			}
-			now = time.Now()
-			m.mu.RLock()
-			_, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, schedulerAcross, opts.Headers)
-			if errAvailable != nil {
-				m.mu.RUnlock()
-				m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errAvailable)
-				return nil, nil, "", errAvailable
-			}
-			if trackPinnedAccounting {
-				fullAvailable, _, errAccounting := m.availableAuthsForSelector(ctx, selector, accountingCandidates, "mixed", model, now, true, opts.Headers)
-				if errAccounting != nil {
-					m.mu.RUnlock()
-					return nil, nil, "", errAccounting
-				}
-				accountingAuths = fullAvailable
-			} else {
-				accountingAuths = nil
-			}
-			affinitySnapshots = cloneAuthSlice(affinityCandidates)
-			m.mu.RUnlock()
-		}
-		transientAuthIDs := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinitySnapshots, model, opts, now)
-		selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
-		selectorCtx = withSessionAffinityTransientAuthIDs(selectorCtx, transientAuthIDs)
-		if sessionBindingAdvisor != nil {
-			selectorCtx = withSessionBindingAdvisor(selectorCtx, sessionBindingAdvisor)
-		}
-		if sessionBindingRestorer != nil {
-			selectorCtx = withSessionBindingRestorer(selectorCtx, sessionBindingRestorer)
-			selectorCtx = withSessionBindingRestoreLiveEvaluator(selectorCtx, &sessionBindingRestoreLiveEvaluator{
-				isSelectorCurrent: func() bool {
-					return m.selectorGeneration.Load() == selectorGen
-				},
-				refreshCandidates: func(checkNow time.Time) ([]*Auth, []*Auth, map[string]struct{}, error) {
-					m.mu.RLock()
-					liveCandidates := make([]*Auth, 0, len(m.auths))
-					liveAffinity := make([]*Auth, 0, len(m.auths))
-					for _, cand := range m.auths {
-						if cand == nil || isAuthDisabled(cand) {
-							continue
-						}
-						provKey := canonicalSchedulingProvider(executorKeyFromAuth(cand))
-						if _, okProv := providerSet[provKey]; !okProv {
-							continue
-						}
-						if _, okExec := m.executorLocked(provKey); !okExec {
-							continue
-						}
-						if !eligibility.allows(cand, model) {
-							continue
-						}
-						if modelKey != "" && !m.authSupportsRouteModel(registryRef, cand, model) {
-							continue
-						}
-						liveAffinity = append(liveAffinity, cand)
-						if _, used := effectiveTried[cand.ID]; used {
-							continue
-						}
-						liveCandidates = append(liveCandidates, cand)
-					}
-					affinityCopy := cloneAuthSlice(liveAffinity)
-					if len(liveCandidates) == 0 {
-						m.mu.RUnlock()
-						freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
-						return nil, affinityCopy, freshTransient, &Error{Code: "auth_not_found", Message: "no auth available"}
-					}
-					_, freshSelectorAuths, errFresh := m.availableAuthsForSelector(ctx, selector, liveCandidates, "mixed", model, checkNow, schedulerAcross, opts.Headers)
-					m.mu.RUnlock()
-					freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
-					if errFresh != nil {
-						return nil, affinityCopy, freshTransient, errFresh
-					}
-					return freshSelectorAuths, affinityCopy, freshTransient, nil
-				},
-			})
-		}
-		if accountingAuths != nil {
-			selectorCtx = context.WithValue(selectorCtx, weightedAccountingPoolKey{}, accountingAuths)
-		}
-		if _, bareWeighted := selector.(*WeightedRoundRobinSelector); bareWeighted {
-			// Match the scheduler's single-provider transport preference after
-			// excluding providers without an executor.
-			singleProvider := ""
-			for providerKey := range providerSet {
-				if _, okExecutor := m.Executor(providerKey); !okExecutor {
-					continue
-				}
-				if singleProvider != "" {
-					singleProvider = ""
-					break
-				}
-				singleProvider = providerKey
+	if _, bareWeighted := selector.(*WeightedRoundRobinSelector); bareWeighted {
+		// Match the scheduler's single-provider transport preference after
+		// excluding providers without an executor.
+		singleProvider := ""
+		for providerKey := range providerSet {
+			if _, okExecutor := m.Executor(providerKey); !okExecutor {
+				continue
 			}
 			if singleProvider != "" {
-				selectorCtx = context.WithValue(selectorCtx, weightedTransportProviderKey{}, singleProvider)
+				singleProvider = ""
+				break
+			}
+			singleProvider = providerKey
+		}
+		if singleProvider != "" {
+			selectorCtx = context.WithValue(selectorCtx, weightedTransportProviderKey{}, singleProvider)
+		}
+	}
+	selected, errPick = selector.Pick(selectorCtx, "mixed", selectionArgForSelector(selector, model), opts, selectorAuths)
+	if errPick != nil {
+		if isAuthNotFoundError(errPick) && !isUnboundKeepaliveError(errPick) {
+			if errAvailable != nil {
+				errPick = errAvailable
+			} else if len(candidates) == 0 {
+				errPick = &Error{Code: "auth_not_found", Message: "no auth available"}
 			}
 		}
-		selected, errPick = selector.Pick(selectorCtx, "mixed", selectionArgForSelector(selector, model), opts, selectorAuths)
-		if errPick != nil {
-			if isAuthNotFoundError(errPick) && !isUnboundKeepaliveError(errPick) {
-				if errAvailable != nil {
-					errPick = errAvailable
-				} else if len(candidates) == 0 {
-					errPick = &Error{Code: "auth_not_found", Message: "no auth available"}
-				}
-			}
-			if isBuiltInSelector(selector) {
-				errPick = restoreModelCooldownErrorModel(errPick, model)
-			}
-			m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errPick)
-			return nil, nil, "", errPick
+		if isBuiltInSelector(selector) {
+			errPick = restoreModelCooldownErrorModel(errPick, model)
 		}
+		m.warnLogAuthUnavailable(ctx, providers, model, opts, effectiveTried, errPick)
+		return nil, nil, "", errPick
 	}
 	if selected == nil {
 		return nil, nil, "", &Error{Code: "auth_not_found", Message: "selector returned no auth"}
@@ -3481,7 +3177,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
 	opts.Metadata[cliproxyexecutor.SessionAffinityModelMetadataKey] = model
 	setAntigravityKeepaliveMetadata(&opts, !isCountTokensOperationMetadata(opts.Metadata) && cliproxysession.IsAntigravityPromptCacheKeepalivePayload(opts.OriginalRequest) && hasAntigravityProvider(providers))
 
-	if opts.SourceFormat == translator.FormatOpenAIDecisions || m.hasPluginScheduler() || !m.useSchedulerFastPath() {
+	if opts.SourceFormat == translator.FormatOpenAIDecisions || !m.useSchedulerFastPath() {
 		return m.pickNextMixedLegacy(ctx, providers, model, opts, tried)
 	}
 

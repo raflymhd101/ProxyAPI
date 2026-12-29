@@ -9,14 +9,16 @@ import (
 
 	configaccess "github.com/router-for-me/CLIProxyAPI/v8/internal/access/config_access"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
 	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+
+	// Built-in protocol translators must be registered for every SDK embedder;
+	// they were previously pulled in transitively by the removed plugin host.
+	_ "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator/builtin"
 )
 
 // Builder constructs a Service instance with customizable providers.
@@ -52,14 +54,6 @@ type Builder struct {
 
 	// cooldownStateStore overrides runtime cooldown persistence.
 	cooldownStateStore coreauth.CooldownStateStore
-
-	// pluginInterceptorHost optionally overrides the PluginInterceptorHost
-	// installed on request handlers. The internal pluginHost still owns management
-	// routes and plugin executor wiring.
-	pluginInterceptorHost handlers.PluginInterceptorHost
-
-	// pluginHost owns dynamic plugin lifecycle and adapters.
-	pluginHost *pluginhost.Host
 
 	// postAuthHook is called after auth record creation and before persistence.
 	postAuthHook coreauth.PostAuthHook
@@ -182,22 +176,6 @@ func (b *Builder) WithCooldownStateStore(store coreauth.CooldownStateStore) *Bui
 	return b
 }
 
-// WithPluginInterceptorHost sets a caller-provided plugin interceptor host for
-// request handling. The server wraps it so plugin model routing, lifecycle
-// callbacks, and websocket observers keep delegating to the internal plugin
-// host; management routes and plugin executors are unaffected. When unset the
-// internal plugin host remains the request interceptor host as before.
-func (b *Builder) WithPluginInterceptorHost(host handlers.PluginInterceptorHost) *Builder {
-	b.pluginInterceptorHost = host
-	return b
-}
-
-// WithPluginHost overrides the dynamic plugin host used by the service.
-func (b *Builder) WithPluginHost(host *pluginhost.Host) *Builder {
-	b.pluginHost = host
-	return b
-}
-
 // WithServerOptions appends server configuration options used during construction.
 func (b *Builder) WithServerOptions(opts ...api.ServerOption) *Builder {
 	b.serverOptions = append(b.serverOptions, opts...)
@@ -258,10 +236,6 @@ func (b *Builder) Build() (*Service, error) {
 	if errValidate := b.cfg.Meta.Validate(); errValidate != nil {
 		return nil, fmt.Errorf("cliproxy: validate Meta configuration: %w", errValidate)
 	}
-	b.cfg.NormalizePluginsConfig()
-	if errResolvePluginsDir := b.cfg.ResolvePluginsDir(); errResolvePluginsDir != nil && b.cfg.Plugins.Enabled {
-		return nil, fmt.Errorf("cliproxy: %w", errResolvePluginsDir)
-	}
 
 	tokenProvider := b.tokenProvider
 	if tokenProvider == nil {
@@ -289,14 +263,6 @@ func (b *Builder) Build() (*Service, error) {
 	}
 
 	configaccess.Register(&b.cfg.SDKConfig)
-	pluginHost := b.pluginHost
-	if pluginHost == nil {
-		pluginHost = pluginhost.New()
-	}
-	if b.cfg != nil {
-		pluginHost.ApplyConfig(context.Background(), b.cfg)
-		pluginHost.RegisterFrontendAuthProviders()
-	}
 	accessManager.SetProviders(sdkaccess.RegisteredProviders())
 
 	coreManager := b.coreManager
@@ -321,32 +287,24 @@ func (b *Builder) Build() (*Service, error) {
 	coreManager.SetRoundTripperProvider(newDefaultRoundTripperProvider())
 	coreManager.SetConfig(b.cfg)
 	coreManager.SetOAuthModelAlias(b.cfg.OAuthModelAlias)
-	if pluginHost != nil {
-		coreManager.SetPluginScheduler(pluginHost)
-		coreManager.SetPluginAuthRefresher(pluginHost)
-		coreManager.SetHomePluginExecutorResolver(pluginHost)
-	}
 	if b.resultPolicy != nil {
 		coreManager.SetResultPolicy(b.resultPolicy)
 	}
 
 	service := &Service{
-		pluginInterceptorHost: b.pluginInterceptorHost,
-		cfg:                   b.cfg.CloneForRuntime(),
-		configPath:            b.configPath,
-		tokenProvider:         tokenProvider,
-		apiKeyProvider:        apiKeyProvider,
-		watcherFactory:        watcherFactory,
-		hooks:                 b.hooks,
-		executorWrapper:       b.executorWrapper,
-		authManager:           authManager,
-		accessManager:         accessManager,
-		coreManager:           coreManager,
-		cooldownStateStore:    cooldownStateStore,
-		pluginHost:            pluginHost,
-		discoveryManager:      newDiscoveryAdvertiserManager(),
-		appliedRoutingState:   appliedRoutingState,
-		serverOptions:         append([]api.ServerOption(nil), b.serverOptions...),
+		cfg:                 b.cfg.CloneForRuntime(),
+		configPath:          b.configPath,
+		tokenProvider:       tokenProvider,
+		apiKeyProvider:      apiKeyProvider,
+		watcherFactory:      watcherFactory,
+		hooks:               b.hooks,
+		executorWrapper:     b.executorWrapper,
+		authManager:         authManager,
+		accessManager:       accessManager,
+		coreManager:         coreManager,
+		cooldownStateStore:  cooldownStateStore,
+		appliedRoutingState: appliedRoutingState,
+		serverOptions:       append([]api.ServerOption(nil), b.serverOptions...),
 	}
 	coreManager.SetLazyAntigravityCatalogResolver(service.ensureLazyAntigravityCatalog)
 	service.proxyPoolPublisher = helps.RegisterProxyPoolPublisher()
@@ -354,12 +312,8 @@ func (b *Builder) Build() (*Service, error) {
 	if b.postAuthHook != nil {
 		service.serverOptions = append(service.serverOptions, api.WithPostAuthHook(b.postAuthHook))
 	}
-	if b.pluginInterceptorHost != nil {
-		service.serverOptions = append(service.serverOptions, api.WithPluginInterceptorHost(b.pluginInterceptorHost))
-	}
 	service.serverOptions = append(service.serverOptions,
 		api.WithPostAuthPersistHook(service.runtimeAuthSyncHook()),
-		api.WithPluginHost(pluginHost),
 		api.WithConfigReloadHook(func(_ context.Context, _ *config.Config) {
 			service.reloadConfigFromWatcher()
 		}),

@@ -33,7 +33,7 @@ type antigravityHintPersistRequest struct {
 // ensureLazyAntigravityCatalog performs ordinary fenced catalog discovery on actual model demand.
 // Only a verified upstream catalog may publish a route, including dynamically assigned model names.
 func (s *Service) ensureLazyAntigravityCatalog(ctx context.Context, model string) {
-	if s == nil || s.coreManager == nil || ctx == nil || ctx.Err() != nil || pluginHostHasAuthModelProvider(s.pluginHost, "antigravity") {
+	if s == nil || s.coreManager == nil || ctx == nil || ctx.Err() != nil {
 		return
 	}
 	s.cfgMu.RLock()
@@ -347,7 +347,7 @@ func (s *Service) queueAntigravityModelRefresh(ctx context.Context, auth *coreau
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if ctx.Err() != nil || pluginHostHasAuthModelProvider(s.pluginHost, auth.Provider) {
+	if ctx.Err() != nil {
 		return
 	}
 	s.cfgMu.RLock()
@@ -411,7 +411,7 @@ func (s *Service) runAntigravityAccountRefresh(authID string) {
 }
 
 func (s *Service) executeAntigravityModelRefresh(request *antigravityModelRefreshRequest) {
-	if request.ctx.Err() != nil || pluginHostHasAuthModelProvider(s.pluginHost, request.auth.Provider) {
+	if request.ctx.Err() != nil {
 		return
 	}
 	probeCtx, cancel := context.WithCancel(request.ctx)
@@ -555,7 +555,7 @@ func (s *Service) queueAntigravityHintPersistence(ctx context.Context, auth *cor
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if ctx.Err() != nil || pluginHostHasAuthModelProvider(s.pluginHost, auth.Provider) {
+	if ctx.Err() != nil {
 		return
 	}
 	s.cfgMu.RLock()
@@ -632,7 +632,7 @@ func (s *Service) runAntigravityHintPersistence(authID string) {
 
 func (s *Service) executeAntigravityHintPersistence(persistCtx context.Context, cancel context.CancelFunc, request *antigravityHintPersistRequest) {
 	defer cancel()
-	if persistCtx.Err() != nil || pluginHostHasAuthModelProvider(s.pluginHost, request.auth.Provider) {
+	if persistCtx.Err() != nil {
 		return
 	}
 	s.cfgMu.RLock()

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"path/filepath"
 	"reflect"
@@ -1601,94 +1600,6 @@ func prepareRequestAfterAuth(ctx context.Context, executor ProviderExecutor, aut
 		PlanRequestRoute(*Auth, cliproxyexecutor.Request, cliproxyexecutor.Options) cliproxyexecutor.Options
 	}); ok {
 		opts = planner.PlanRequestRoute(auth, req, opts)
-	}
-	if opts.RequestAfterAuthInterceptor == nil {
-		return req, opts, verifyAntigravityRequestCredentialForExecutor(ctx, provider, scrubExec, auth, true)
-	}
-	toFormat := requestToFormat(provider, executor, req, opts)
-	resp := opts.RequestAfterAuthInterceptor(ctx, cliproxyexecutor.RequestAfterAuthInterceptRequest{
-		SourceFormat:   opts.SourceFormat,
-		ToFormat:       toFormat,
-		Model:          req.Model,
-		RequestedModel: requestedModel,
-		Stream:         opts.Stream,
-		Headers:        cloneRequestHeaders(opts.Headers),
-		Body:           req.Payload,
-		Metadata:       maps.Clone(opts.Metadata),
-	})
-	prevHeaders := opts.Headers
-	opts.Headers = mergeRequestHeaders(opts.Headers, resp.Headers, resp.ClearHeaders)
-	if len(resp.Body) > 0 {
-		req.Payload = resp.Body
-		opts.OriginalRequest = resp.Body
-		tightenAntigravityRequestMaterial(ctx, opts.SourceFormat, resp.Body)
-	}
-	metadataCloned := false
-	ensureWritableMetadata := func(allocate bool, hint int) {
-		if metadataCloned {
-			if opts.Metadata == nil && allocate {
-				opts.Metadata = make(map[string]any, hint)
-			}
-			return
-		}
-		if opts.Metadata == nil {
-			if allocate {
-				opts.Metadata = make(map[string]any, hint)
-				metadataCloned = true
-			}
-			return
-		}
-		opts.Metadata = maps.Clone(opts.Metadata)
-		metadataCloned = true
-	}
-	if path := strings.TrimSpace(resp.Path); path != "" {
-		ensureWritableMetadata(true, 1)
-		opts.Metadata[cliproxyexecutor.RequestPathMetadataKey] = path
-	}
-	if resp.Terminate {
-		terminated := &cliproxyexecutor.RequestTerminatedError{
-			HTTPStatus: resp.StatusCode,
-			Header:     cloneRequestHeaders(resp.ResponseHeaders),
-			Body:       bytes.Clone(resp.ResponseBody),
-		}
-		if isCredentialTerminateScope(resp.TerminateScope) {
-			return req, opts, &credentialTerminatedError{terminal: terminated}
-		}
-		return req, opts, terminated
-	}
-	if len(resp.ClearHeaders) > 0 || len(resp.Body) > 0 {
-		evalPayload := opts.OriginalRequest
-		if len(evalPayload) == 0 {
-			evalPayload = req.Payload
-		}
-		info, ok := cliproxysession.ExtractSessionInfo(opts.Headers, evalPayload, opts.Metadata)
-		if ok && info.SessionID != "" {
-			ensureWritableMetadata(true, 2)
-			opts.Metadata[cliproxyexecutor.CanonicalSessionIDMetadataKey] = cliproxysession.BoundSessionIdentity(info.SessionID)
-			if info.ParentSessionID != "" && info.ParentSessionID != info.SessionID {
-				opts.Metadata[cliproxyexecutor.ParentSessionIDMetadataKey] = cliproxysession.BoundSessionIdentity(info.ParentSessionID)
-			} else {
-				delete(opts.Metadata, cliproxyexecutor.ParentSessionIDMetadataKey)
-			}
-		} else {
-			ensureWritableMetadata(false, 0)
-			delete(opts.Metadata, cliproxyexecutor.CanonicalSessionIDMetadataKey)
-			delete(opts.Metadata, cliproxyexecutor.ParentSessionIDMetadataKey)
-			delete(opts.Metadata, cliproxyexecutor.LCPAffinitySessionIDMetadataKey)
-		}
-	} else if len(resp.Headers) > 0 {
-		prevInfo, prevOK := cliproxysession.ExtractSessionInfo(prevHeaders, nil, nil)
-		if info, ok := cliproxysession.ExtractSessionInfo(opts.Headers, nil, nil); ok && info.SessionID != "" {
-			if !prevOK || prevInfo.SessionID != info.SessionID || prevInfo.ParentSessionID != info.ParentSessionID {
-				ensureWritableMetadata(true, 2)
-				opts.Metadata[cliproxyexecutor.CanonicalSessionIDMetadataKey] = cliproxysession.BoundSessionIdentity(info.SessionID)
-				if info.ParentSessionID != "" && info.ParentSessionID != info.SessionID {
-					opts.Metadata[cliproxyexecutor.ParentSessionIDMetadataKey] = cliproxysession.BoundSessionIdentity(info.ParentSessionID)
-				} else {
-					delete(opts.Metadata, cliproxyexecutor.ParentSessionIDMetadataKey)
-				}
-			}
-		}
 	}
 	return req, opts, verifyAntigravityRequestCredentialForExecutor(ctx, provider, scrubExec, auth, true)
 }

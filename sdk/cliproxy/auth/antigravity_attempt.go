@@ -295,11 +295,6 @@ func antigravityCreditsAllowsCandidateModel(ctx context.Context, auth *Auth, rou
 		}
 		return antigravityCreditsAllowsModelState(auth, existingModelState(auth, targetModel), now)
 	}
-	if opts.RequestAfterAuthInterceptor != nil && antigravityModelHasThinkingGroup(ctx, auth, targetModel) {
-		// An after-auth interceptor may rewrite the thinking effort and select a
-		// different late variant; defer model-level admission to the executor.
-		return true
-	}
 	if requestedModel := antigravityRequestedTargetModel(ctx, auth, routeModel, targetModel, opts, cfg); requestedModel != "" {
 		return antigravityCreditsAllowsSwitchedModelState(auth, existingModelState(auth, requestedModel), now)
 	}

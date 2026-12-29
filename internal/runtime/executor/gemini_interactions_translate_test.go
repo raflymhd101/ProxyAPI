@@ -152,48 +152,6 @@ func TestTranslateGeminiInteractionsRequestPairTranslatesDistinctInputs(t *testi
 	}
 }
 
-func TestTranslateGeminiInteractionsRequestPairInvokesPluginOncePerInput(t *testing.T) {
-	hooks := &interactionsTranslateHooks{}
-	sdktranslator.SetPluginHooks(hooks)
-	t.Cleanup(func() { sdktranslator.SetPluginHooks(nil) })
-
-	ctx := context.Background()
-	cfg := &config.Config{}
-	const model = "gemini-3.1-flash-lite"
-	payload := []byte(`{"model":"gemini-3.1-flash-lite","messages":[{"role":"user","content":"same"}]}`)
-	opts := cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAI, OriginalRequest: payload}
-	for _, stream := range []bool{false, true} {
-		for _, compat := range []bool{false, true} {
-			hooks.calls = 0
-			base, work, _ := translateGeminiInteractionsRequestPair(ctx, cfg, model, payload, opts, stream, compat)
-			if hooks.calls != 1 {
-				t.Fatalf("stream=%v compat=%v: plugin calls = %d, want 1", stream, compat, hooks.calls)
-			}
-			if got := ojson.GetBytes(work, "plugin_call").Int(); got != 1 {
-				t.Fatalf("working plugin_call = %d, want 1", got)
-			}
-			if !bytes.Equal(base, work) {
-				t.Fatal("same input produced different plugin results")
-			}
-			assertIndependentGeminiInteractionsBuffers(t, payload, base, work)
-		}
-	}
-
-	detached := bytes.Clone(payload)
-	opts.OriginalRequest = detached
-	before := hooks.calls
-	base, work, _ := translateGeminiInteractionsRequestPair(ctx, cfg, model, payload, opts, true, false)
-	if hooks.calls != before+2 {
-		t.Fatalf("distinct plugin hook calls = %d, want %d", hooks.calls-before, 2)
-	}
-	if got := ojson.GetBytes(work, "plugin_call").Int(); got != before+1 {
-		t.Fatalf("distinct working plugin_call = %d, want %d", got, before+1)
-	}
-	if got := ojson.GetBytes(base, "plugin_call").Int(); got != before+2 {
-		t.Fatalf("distinct baseline plugin_call = %d, want %d", got, before+2)
-	}
-}
-
 func TestTranslateGeminiInteractionsRequestPairNativeCopy(t *testing.T) {
 	ctx := context.Background()
 	cfg := &config.Config{}
@@ -214,23 +172,6 @@ func TestTranslateGeminiInteractionsRequestPairNativeCopy(t *testing.T) {
 		}
 		assertIndependentGeminiInteractionsBuffers(t, payload, base, work)
 	}
-}
-
-func TestTranslateGeminiInteractionsRequestPairNativeCopyIgnoresHooks(t *testing.T) {
-	hooks := &interactionsTranslateHooks{}
-	sdktranslator.SetPluginHooks(hooks)
-	t.Cleanup(func() { sdktranslator.SetPluginHooks(nil) })
-
-	payload := []byte(`{"model":"gemini-3.1-flash-lite","input":"hi"}`)
-	opts := cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatInteractions, OriginalRequest: payload}
-	base, work, _ := translateGeminiInteractionsRequestPair(context.Background(), &config.Config{}, "gemini-3.1-flash-lite", payload, opts, true, false)
-	if hooks.calls != 0 {
-		t.Fatalf("native copy invoked plugin hooks %d times", hooks.calls)
-	}
-	if !bytes.Equal(base, payload) || !bytes.Equal(work, payload) {
-		t.Fatal("native interactions payload changed")
-	}
-	assertIndependentGeminiInteractionsBuffers(t, payload, base, work)
 }
 
 func assertIndependentGeminiInteractionsBuffers(t *testing.T, input, base, work []byte) {

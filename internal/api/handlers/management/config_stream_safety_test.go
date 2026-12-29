@@ -180,8 +180,8 @@ func TestConfigV8YAMLPutRejectsDuplicateKeysInsideShadowedMappingsWithoutWriting
 }
 
 func TestConfigV8YAMLPutAcceptsRedefinedScalarAliasKeys(t *testing.T) {
-	const body = "config-version: 8\nplugins:\n  configs:\n    fixture:\n" +
-		"      first: &k alpha\n      *k: first binding\n      second: &k beta\n      *k: second binding\n" +
+	const body = "config-version: 8\nrequests:\n  payload:\n    default:\n      - models: [{name: fixture}]\n        params:\n" +
+		"          first: &k alpha\n          *k: first binding\n          second: &k beta\n          *k: second binding\n" +
 		"--- # retain\nextra: unchanged\n"
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if errCreate := config.CreateConfigFile(path, []byte("port: 8317\n")); errCreate != nil {

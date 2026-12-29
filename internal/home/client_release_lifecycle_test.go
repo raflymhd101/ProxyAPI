@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/MoeForge/moego/json"
 )
@@ -102,82 +101,5 @@ func TestSourceReleaseOwnershipDoesNotSurviveAddressSwitch(t *testing.T) {
 	}
 	if len(commands.All()) != 0 {
 		t.Fatal("unacknowledged target received release traffic")
-	}
-}
-
-func TestPluginStatusCancellationPreservesDispatchAndReleaseTransports(t *testing.T) {
-	statusStarted := make(chan struct{})
-	dispatchStarted := make(chan struct{})
-	statusReply := make(chan struct{})
-	dispatchReply := make(chan struct{}, 1)
-	t.Cleanup(func() { close(statusReply); close(dispatchReply) })
-	client, _ := newRedisCommandTestClient(t, func(args []string) string {
-		switch strings.ToUpper(args[0]) {
-		case "RPUSH":
-			close(statusStarted)
-			<-statusReply
-			return ":1\r\n"
-		case "RPOP":
-			close(dispatchStarted)
-			<-dispatchReply
-			return "$2\r\n{}\r\n"
-		case "LPUSH":
-			return ":1\r\n"
-		default:
-			return balanceTestRedisReply(args)
-		}
-	})
-	client.testOperationTimeout = 5 * time.Second
-	client.closeBootstrapPools()
-	if errEnsure := client.ensureClients(); errEnsure != nil {
-		t.Fatal(errEnsure)
-	}
-	dispatchResult := make(chan error, 1)
-	go func() {
-		_, errDispatch := client.RPopAuth(context.Background(), "test-model", "", nil, 1)
-		dispatchResult <- errDispatch
-	}()
-	select {
-	case <-dispatchStarted:
-	case <-time.After(time.Second):
-		t.Fatal("dispatch did not start")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	statusResult := make(chan error, 1)
-	go func() { statusResult <- client.RPushPluginStatus(ctx, []byte(`{"ok":true}`)) }()
-	select {
-	case <-statusStarted:
-	case <-time.After(time.Second):
-		t.Fatal("plugin status did not start")
-	}
-	cancel()
-	select {
-	case errStatus := <-statusResult:
-		if !errors.Is(errStatus, context.Canceled) {
-			t.Fatalf("plugin cancellation error = %v", errStatus)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("plugin status transport was not canceled")
-	}
-	if client.dispatchFenced.Load() || client.releaseFenced.Load() || client.AmbiguousDispatch() {
-		t.Fatal("plugin cancellation ended the Home lifetime")
-	}
-	select {
-	case errDispatch := <-dispatchResult:
-		t.Fatalf("plugin cancellation interrupted the dispatch: %v", errDispatch)
-	default:
-	}
-	if errRelease := client.PushConcurrencyRelease(context.Background(), ConcurrencyReleaseFrame{CredentialID: "credential-a", Model: "test-model", ReleaseSeq: 1}); errRelease != nil {
-		t.Fatalf("plugin cancellation blocked release: %v", errRelease)
-	}
-	dispatchReply <- struct{}{}
-	select {
-	case errDispatch := <-dispatchResult:
-		if errDispatch != nil {
-			t.Fatal(errDispatch)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("issued dispatch did not finish")
 	}
 }

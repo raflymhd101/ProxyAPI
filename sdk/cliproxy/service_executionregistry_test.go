@@ -19,13 +19,11 @@ import (
 	"github.com/MoeForge/moego/json"
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	sdkpluginstore "github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginstore"
 )
 
 const homeLifecycleTestTimeout = 5 * time.Second
@@ -346,7 +344,7 @@ func TestHomeConfigWorkerDoesNotApplyCanceledQueuedConfig(t *testing.T) {
 }
 
 func TestHomeConfigWorkerSkipsStagedConfigWhenReplacementCancels(t *testing.T) {
-	client, _ := newHomePluginTaskTestClient(t, nil, 0)
+	client := newHomeTestClient(t)
 	baseCfg := &config.Config{}
 	baseCfg.Home.Enabled = true
 	baseCfg.Routing.Strategy = "round-robin"
@@ -421,7 +419,7 @@ func TestHomeConfigWorkerSkipsStagedConfigWhenReplacementCancels(t *testing.T) {
 }
 
 func TestHomeConfigWorkerCommitCompletesBeforeReplacementCancellation(t *testing.T) {
-	client, _ := newHomePluginTaskTestClient(t, nil, 0)
+	client := newHomeTestClient(t)
 	baseCfg := &config.Config{}
 	baseCfg.Home.Enabled = true
 	baseCfg.Routing.Strategy = "round-robin"
@@ -509,7 +507,7 @@ func TestHomeConfigWorkerCancellationAtPostCommitBoundarySkipsRuntimePublish(t *
 		{name: "transport", cancel: func(_, cancelLifetime context.CancelFunc) { cancelLifetime() }},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			client, _ := newHomePluginTaskTestClient(t, nil, 0)
+			client := newHomeTestClient(t)
 			baseCfg := &config.Config{}
 			baseCfg.Home.Enabled = true
 			baseCfg.Routing.Strategy = "round-robin"
@@ -588,7 +586,7 @@ func TestHomeConfigWorkerShutdownCancelsBlockedRuntimeUpdatesBeforePublish(t *te
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			client, _ := newHomePluginTaskTestClient(t, nil, 0)
+			client := newHomeTestClient(t)
 			baseCfg := &config.Config{}
 			baseCfg.Home.Enabled = true
 			baseCfg.Home.NodeID = "node-1"
@@ -668,260 +666,6 @@ func TestHomeModelRegistrationSkipsAntigravityProbes(t *testing.T) {
 	service.WaitAntigravityProbes()
 	if requests.Load() != 0 {
 		t.Fatal("Home mode launched standalone entitlement probe")
-	}
-}
-
-func TestHomeConfigWorkerRetriesStageFailureForSameQueuedConfig(t *testing.T) {
-	client, _ := newHomePluginTaskTestClient(t, nil, 0)
-	baseCfg := &config.Config{}
-	baseCfg.Home.Enabled = true
-	baseCfg.Routing.Strategy = "round-robin"
-	var attempts atomic.Int32
-	service := &Service{
-		cfg:            baseCfg,
-		homeGeneration: 1,
-		homePluginSyncFetch: func(context.Context, sdkpluginstore.PluginSyncRequest) (sdkpluginstore.PluginSyncResponse, error) {
-			if attempts.Add(1) == 1 {
-				return sdkpluginstore.PluginSyncResponse{}, fmt.Errorf("plugin sync unavailable")
-			}
-			return sdkpluginstore.PluginSyncResponse{
-				SchemaVersion: sdkpluginstore.PluginSyncSchemaVersion,
-				ExpiresAt:     time.Now().Add(time.Minute),
-			}, nil
-		},
-	}
-	queue := newHomeConfigWorkQueue()
-	queue.enqueue([]byte("plugins:\n  enabled: true\nrouting:\n  strategy: fill-first\n"))
-	ready := make(chan struct{})
-	close(ready)
-	lifetimeCtx, cancelLifetime := context.WithCancel(context.Background())
-	t.Cleanup(cancelLifetime)
-	cancelBound := atomic.Int64{}
-	cancelBound.Store(int64(time.Second))
-	published := atomic.Bool{}
-	published.Store(true)
-	workerDone := make(chan struct{})
-	go func() {
-		defer close(workerDone)
-		service.runHomeConfigWorker(lifetimeCtx, context.Background(), 1, client, executionregistry.New(), queue, ready, &published, &cancelBound)
-	}()
-
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		service.cfgMu.RLock()
-		strategy := service.cfg.Routing.Strategy
-		service.cfgMu.RUnlock()
-		if attempts.Load() >= 2 && strategy == "fill-first" {
-			cancelLifetime()
-			select {
-			case <-workerDone:
-			case <-time.After(time.Second):
-				t.Fatal("config worker did not stop after cancellation")
-			}
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	cancelLifetime()
-	<-workerDone
-	t.Fatalf("stage attempts = %d and config was not applied after retry", attempts.Load())
-}
-
-func TestServiceInitialOverlayStagesPluginWritesUntilReady(t *testing.T) {
-	listener, errListen := net.Listen("tcp", "127.0.0.1:0")
-	if errListen != nil {
-		t.Fatalf("listen: %v", errListen)
-	}
-	pluginSync := make(chan struct{})
-	pluginStatus := make(chan struct{}, 2)
-	pluginTasks := make(chan struct{})
-	freshCommandProbe := make(chan struct{})
-	subscribed := make(chan struct{}, 1)
-	allowAck := make(chan struct{})
-	earlyPluginRequest := make(chan string, 1)
-	stop := make(chan struct{})
-	serverDone := make(chan struct{})
-	go func() {
-		defer close(serverDone)
-		for {
-			conn, errAccept := listener.Accept()
-			if errAccept != nil {
-				return
-			}
-			go serveInitialOverlayPluginConnection(conn, pluginSync, pluginStatus, pluginTasks, freshCommandProbe, subscribed, allowAck, earlyPluginRequest, stop)
-		}
-	}()
-	t.Cleanup(func() {
-		close(stop)
-		_ = listener.Close()
-		<-serverDone
-		home.ClearCurrent()
-	})
-
-	host, portText, errSplit := net.SplitHostPort(listener.Addr().String())
-	if errSplit != nil {
-		t.Fatalf("split listener address: %v", errSplit)
-	}
-	port, errPort := strconv.Atoi(portText)
-	if errPort != nil {
-		t.Fatalf("parse port: %v", errPort)
-	}
-	cfg := &config.Config{}
-	cfg.Home.Enabled = true
-	cfg.Home.Host = host
-	cfg.Home.Port = port
-	cfg.Home.NodeID = "node-1"
-	cfg.Home.DisableClusterDiscovery = true
-	cfg.Plugins.Enabled = true
-	cfg.Plugins.Dir = t.TempDir()
-	var deletes atomic.Int32
-	service := &Service{cfg: cfg, homePluginDeleteTask: func(_ context.Context, _ *config.Config, task home.PluginTask) homeplugins.SyncReport {
-		deletes.Add(1)
-		return homeplugins.DeleteWithReport(context.Background(), nil, nil, task.ID, task.PluginID)
-	}}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	service.startHomeSubscriber(ctx)
-
-	select {
-	case <-subscribed:
-	case request := <-earlyPluginRequest:
-		t.Fatalf("initial overlay requested %s before subscription ACK and fresh command probe", request)
-	case <-time.After(homeLifecycleTestTimeout):
-		t.Fatal("initial overlay did not reach the subscription handshake")
-	}
-	if gotDeletes := deletes.Load(); gotDeletes != 0 {
-		t.Fatalf("initial overlay executed %d plugin deletes before subscription ACK and fresh command probe", gotDeletes)
-	}
-	service.homeMu.Lock()
-	client := service.homeClient
-	registry := service.homeRegistry
-	service.homeMu.Unlock()
-	if client != nil || registry != nil || home.Current() != nil {
-		t.Fatal("initial overlay exposed its Home client or registry before subscription ACK")
-	}
-
-	close(allowAck)
-	select {
-	case <-freshCommandProbe:
-	case request := <-earlyPluginRequest:
-		t.Fatalf("initial overlay requested %s before subscription ACK and fresh command probe", request)
-	case <-time.After(homeLifecycleTestTimeout):
-		t.Fatal("subscription ACK did not rebuild and probe a fresh command connection")
-	}
-	for name, observed := range map[string]<-chan struct{}{
-		"plugin sync":  pluginSync,
-		"plugin tasks": pluginTasks,
-	} {
-		select {
-		case <-observed:
-		case <-time.After(homeLifecycleTestTimeout):
-			t.Fatalf("ready Home lifetime did not stage %s after subscription ACK and fresh command probe", name)
-		}
-	}
-	for range 2 {
-		select {
-		case <-pluginStatus:
-		case <-time.After(homeLifecycleTestTimeout):
-			t.Fatal("ready Home lifetime did not flush staged plugin reports")
-		}
-	}
-	if gotDeletes := deletes.Load(); gotDeletes != 1 {
-		t.Fatalf("ready Home lifetime executed %d plugin deletes, want 1", gotDeletes)
-	}
-	if waitForServiceRegistry(t, service, homeLifecycleTestTimeout) == nil || home.Current() == nil {
-		t.Fatal("subscription ACK did not expose the Home client and registry")
-	}
-	select {
-	case request := <-earlyPluginRequest:
-		t.Fatalf("initial overlay requested %s before subscription ACK and fresh command probe", request)
-	default:
-	}
-}
-
-func TestServiceDiscardsStalePreACKPluginWork(t *testing.T) {
-	listener, errListen := net.Listen("tcp", "127.0.0.1:0")
-	if errListen != nil {
-		t.Fatalf("listen: %v", errListen)
-	}
-	firstSubscribed := make(chan struct{})
-	secondSubscribed := make(chan struct{})
-	allowSecondAck := make(chan struct{})
-	stop := make(chan struct{})
-	serverDone := make(chan struct{})
-	var subscriptions atomic.Int32
-	var pluginWrites atomic.Int32
-	go func() {
-		defer close(serverDone)
-		for {
-			conn, errAccept := listener.Accept()
-			if errAccept != nil {
-				return
-			}
-			go serveStalePreACKPluginConnection(conn, &subscriptions, &pluginWrites, firstSubscribed, secondSubscribed, allowSecondAck, stop)
-		}
-	}()
-	t.Cleanup(func() {
-		close(stop)
-		_ = listener.Close()
-		<-serverDone
-		home.ClearCurrent()
-	})
-
-	host, portText, errSplit := net.SplitHostPort(listener.Addr().String())
-	if errSplit != nil {
-		t.Fatalf("split listener address: %v", errSplit)
-	}
-	port, errPort := strconv.Atoi(portText)
-	if errPort != nil {
-		t.Fatalf("parse port: %v", errPort)
-	}
-	cfg := &config.Config{}
-	cfg.Home.Enabled = true
-	cfg.Home.Host = host
-	cfg.Home.Port = port
-	cfg.Home.NodeID = "node-1"
-	cfg.Home.DisableClusterDiscovery = true
-	cfg.Plugins.Enabled = true
-	cfg.Plugins.Dir = t.TempDir()
-	service := &Service{cfg: cfg}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	service.startHomeSubscriber(ctx)
-	select {
-	case <-firstSubscribed:
-	case <-time.After(time.Second):
-		t.Fatal("first subscriber did not stage plugin work before ACK")
-	}
-
-	replaced := make(chan struct{})
-	go func() {
-		service.startHomeSubscriber(ctx)
-		close(replaced)
-	}()
-	select {
-	case <-secondSubscribed:
-	case <-time.After(time.Second):
-		t.Fatal("replacement subscriber did not reach subscription ACK")
-	}
-	if got := pluginWrites.Load(); got != 0 {
-		t.Fatalf("stale pre-ACK lifetime flushed %d plugin reports", got)
-	}
-	close(allowSecondAck)
-	deadline := time.Now().Add(time.Second)
-	for pluginWrites.Load() != 1 && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if got := pluginWrites.Load(); got != 1 {
-		t.Fatalf("replacement lifetime plugin reports = %d, want 1", got)
-	}
-	if waitForServiceRegistry(t, service, time.Second) == nil {
-		t.Fatal("replacement subscription did not expose a ready registry")
-	}
-	select {
-	case <-replaced:
-	case <-time.After(time.Second):
-		t.Fatal("replacement subscriber did not finish setup")
 	}
 }
 
@@ -1741,262 +1485,6 @@ func TestServiceBacksOffAfterRepeatedPreAckFailures(t *testing.T) {
 	}
 }
 
-func TestServiceHeartbeatLossCancelsBlockedConfigFinalizationWithoutDrainingRegistry(t *testing.T) {
-	listener, errListen := net.Listen("tcp", "127.0.0.1:0")
-	if errListen != nil {
-		t.Fatalf("listen: %v", errListen)
-	}
-	update := make(chan struct{})
-	statusStarted := make(chan struct{})
-	statusRelease := make(chan struct{})
-	secondConfig := make(chan struct{})
-	var configRequests atomic.Int32
-	var statusWrites atomic.Int32
-	stop := make(chan struct{})
-	serverDone := make(chan struct{})
-	go func() {
-		defer close(serverDone)
-		for {
-			conn, errAccept := listener.Accept()
-			if errAccept != nil {
-				return
-			}
-			go serveBlockedFinalizationConnection(conn, &configRequests, &statusWrites, update, statusStarted, statusRelease, secondConfig, stop)
-		}
-	}()
-	t.Cleanup(func() {
-		close(stop)
-		close(statusRelease)
-		_ = listener.Close()
-		<-serverDone
-		home.ClearCurrent()
-	})
-
-	service := newRegistryTestService(t, listener)
-	service.cfg.Home.NodeID = "node-1"
-	service.homePluginSyncKey = homePluginSyncKey(service.cfg)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	service.startHomeSubscriber(ctx)
-	registry := waitForServiceRegistry(t, service, time.Second)
-	pending, errBegin := registry.BeginDispatch()
-	if errBegin != nil {
-		t.Fatal(errBegin)
-	}
-	scope, errInstall := registry.Install(pending, executionregistry.ScopeSpec{})
-	if errInstall != nil {
-		t.Fatal(errInstall)
-	}
-	resourceClosed := make(chan struct{})
-	if errBind := scope.Bind(func() error {
-		close(resourceClosed)
-		go scope.End("canceled")
-		return nil
-	}); errBind != nil {
-		t.Fatal(errBind)
-	}
-
-	close(update)
-	select {
-	case <-statusStarted:
-	case <-time.After(time.Second):
-		t.Fatal("updated config did not enter blocked finalization")
-	}
-	select {
-	case <-resourceClosed:
-		t.Fatal("heartbeat loss drained the active execution")
-	case <-time.After(200 * time.Millisecond):
-	}
-	select {
-	case <-secondConfig:
-	case <-time.After(3 * homeSubscriberRetryInitial):
-		t.Fatal("subscriber did not retry after heartbeat loss and backoff")
-	}
-	service.homeMu.Lock()
-	currentRegistry := service.homeRegistry
-	currentClient := service.homeClient
-	service.homeMu.Unlock()
-	if currentRegistry != nil || currentClient != nil || home.Current() != nil {
-		t.Fatal("heartbeat-lost lifetime left a published Home client or registry")
-	}
-	scope.End("completed")
-}
-
-func TestServiceConfigWorkerFinalizesRapidUpdatesInOrder(t *testing.T) {
-	listener, errListen := net.Listen("tcp", "127.0.0.1:0")
-	if errListen != nil {
-		t.Fatalf("listen: %v", errListen)
-	}
-	updates := make(chan struct{})
-	statuses := make(chan homeplugins.SyncReport, 4)
-	var taskRequests atomic.Int32
-	stop := make(chan struct{})
-	serverDone := make(chan struct{})
-	go func() {
-		defer close(serverDone)
-		for {
-			conn, errAccept := listener.Accept()
-			if errAccept != nil {
-				return
-			}
-			go serveOrderedConfigUpdatesConnection(conn, &taskRequests, updates, statuses, stop)
-		}
-	}()
-	t.Cleanup(func() {
-		close(stop)
-		_ = listener.Close()
-		<-serverDone
-		home.ClearCurrent()
-	})
-
-	service := newRegistryTestService(t, listener)
-	service.cfg.Home.NodeID = "node-1"
-	service.homePluginSyncKey = homePluginSyncKey(service.cfg)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	service.startHomeSubscriber(ctx)
-	waitForServiceRegistry(t, service, time.Second)
-	close(updates)
-
-	gotTaskIDs := make([]uint, 0, 2)
-	for len(gotTaskIDs) < 2 {
-		select {
-		case report := <-statuses:
-			if report.TaskID != 0 {
-				gotTaskIDs = append(gotTaskIDs, report.TaskID)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("rapid config updates did not finalize all ordered task work")
-		}
-	}
-	wantTaskIDs := []uint{1, 2}
-	for index := range wantTaskIDs {
-		if gotTaskIDs[index] != wantTaskIDs[index] {
-			t.Fatalf("plugin task status IDs = %v, want %v", gotTaskIDs, wantTaskIDs)
-		}
-	}
-}
-
-func serveBlockedFinalizationConnection(conn net.Conn, configRequests, statusWrites *atomic.Int32, update <-chan struct{}, statusStarted chan<- struct{}, statusRelease <-chan struct{}, secondConfig chan<- struct{}, stop <-chan struct{}) {
-	defer func() { _ = conn.Close() }()
-	reader := bufio.NewReader(conn)
-	for {
-		args, errRead := readRegistryTestRedisCommand(reader)
-		if errRead != nil {
-			return
-		}
-		switch {
-		case len(args) > 0 && strings.EqualFold(args[0], "HELLO"):
-			if _, errWrite := io.WriteString(conn, "%6\r\n$6\r\nserver\r\n$5\r\nredis\r\n$5\r\nproto\r\n:3\r\n$2\r\nid\r\n:1\r\n$4\r\nmode\r\n$10\r\nstandalone\r\n$4\r\nrole\r\n$6\r\nmaster\r\n$7\r\nmodules\r\n*0\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "config":
-			if configRequests.Add(1) > 1 {
-				select {
-				case secondConfig <- struct{}{}:
-				case <-stop:
-				}
-				_, _ = io.WriteString(conn, "-ERR unavailable\r\n")
-				return
-			}
-			writeRegistryTestConfig(conn, "credential-concurrency:\n  lifecycle-config-revision: 1\n  cpa-heartbeat-timeout: 100ms\n  cpa-cancel-bound: 100ms\n")
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-tasks":
-			_, _ = io.WriteString(conn, "$-1\r\n")
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-sync":
-			payload := fmt.Sprintf(`{"schema_version":1,"expires_at":%q,"items":[]}`, time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano))
-			writeRegistryTestConfig(conn, payload)
-		case len(args) >= 2 && strings.EqualFold(args[0], "RPUSH") && args[1] == "plugin-status":
-			if statusWrites.Add(1) == 1 {
-				if _, errWrite := io.WriteString(conn, ":1\r\n"); errWrite != nil {
-					return
-				}
-				continue
-			}
-			select {
-			case statusStarted <- struct{}{}:
-			case <-stop:
-				return
-			}
-			select {
-			case <-statusRelease:
-				return
-			case <-stop:
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "SUBSCRIBE") && args[1] == "config":
-			if _, errWrite := io.WriteString(conn, "*3\r\n$9\r\nsubscribe\r\n$6\r\nconfig\r\n:1\r\n"); errWrite != nil {
-				return
-			}
-			select {
-			case <-update:
-				writeRegistryTestMessage(conn, "credential-concurrency:\n  lifecycle-config-revision: 2\n  cpa-heartbeat-timeout: 100ms\n  cpa-cancel-bound: 100ms\nplugins:\n  enabled: true\n")
-			case <-stop:
-				return
-			}
-			<-stop
-			return
-		default:
-			if _, errWrite := io.WriteString(conn, "+OK\r\n"); errWrite != nil {
-				return
-			}
-		}
-	}
-}
-
-func serveOrderedConfigUpdatesConnection(conn net.Conn, taskRequests *atomic.Int32, updates <-chan struct{}, statuses chan<- homeplugins.SyncReport, stop <-chan struct{}) {
-	defer func() { _ = conn.Close() }()
-	reader := bufio.NewReader(conn)
-	for {
-		args, errRead := readRegistryTestRedisCommand(reader)
-		if errRead != nil {
-			return
-		}
-		switch {
-		case len(args) > 0 && strings.EqualFold(args[0], "HELLO"):
-			_, _ = io.WriteString(conn, "%6\r\n$6\r\nserver\r\n$5\r\nredis\r\n$5\r\nproto\r\n:3\r\n$2\r\nid\r\n:1\r\n$4\r\nmode\r\n$10\r\nstandalone\r\n$4\r\nrole\r\n$6\r\nmaster\r\n$7\r\nmodules\r\n*0\r\n")
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "config":
-			writeRegistryTestConfig(conn, "credential-concurrency:\n  lifecycle-config-revision: 1\n  cpa-heartbeat-timeout: 1s\n  cpa-cancel-bound: 100ms\n")
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-sync":
-			payload := fmt.Sprintf(`{"schema_version":1,"expires_at":%q,"items":[]}`, time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano))
-			writeRegistryTestConfig(conn, payload)
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-tasks":
-			request := taskRequests.Add(1)
-			if request == 1 {
-				_, _ = io.WriteString(conn, "$-1\r\n")
-				continue
-			}
-			payload := fmt.Sprintf(`[{"id":%d,"operation":"delete","plugin_id":"plugin-%d"}]`, request-1, request-1)
-			writeRegistryTestConfig(conn, payload)
-		case len(args) >= 3 && strings.EqualFold(args[0], "RPUSH") && args[1] == "plugin-status":
-			var report homeplugins.SyncReport
-			if errUnmarshal := json.Unmarshal([]byte(args[2]), &report); errUnmarshal != nil {
-				return
-			}
-			select {
-			case statuses <- report:
-			case <-stop:
-				return
-			}
-			_, _ = io.WriteString(conn, ":1\r\n")
-		case len(args) >= 2 && strings.EqualFold(args[0], "SUBSCRIBE") && args[1] == "config":
-			if _, errWrite := io.WriteString(conn, "*3\r\n$9\r\nsubscribe\r\n$6\r\nconfig\r\n:1\r\n"); errWrite != nil {
-				return
-			}
-			select {
-			case <-updates:
-				writeRegistryTestMessage(conn, "credential-concurrency:\n  lifecycle-config-revision: 2\n  cpa-heartbeat-timeout: 1s\n  cpa-cancel-bound: 100ms\nplugins:\n  enabled: true\n")
-				writeRegistryTestMessage(conn, "credential-concurrency:\n  lifecycle-config-revision: 3\n  cpa-heartbeat-timeout: 1s\n  cpa-cancel-bound: 100ms\n")
-			case <-stop:
-				return
-			}
-			<-stop
-			return
-		default:
-			_, _ = io.WriteString(conn, "+OK\r\n")
-		}
-	}
-}
-
 func writeRegistryTestConfig(conn net.Conn, payload string) {
 	_, _ = io.WriteString(conn, fmt.Sprintf("$%d\r\n%s\r\n", len(payload), payload))
 }
@@ -2433,151 +1921,6 @@ func serveSuccessChainHomeConnection(conn net.Conn, configMu *sync.Mutex, config
 			close(finalSubscribe)
 			select {
 			case <-allowFinalAck:
-			case <-stop:
-				return
-			}
-			if _, errWrite := io.WriteString(conn, "*3\r\n$9\r\nsubscribe\r\n$6\r\nconfig\r\n:1\r\n"); errWrite != nil {
-				return
-			}
-			<-stop
-			return
-		default:
-			if _, errWrite := io.WriteString(conn, "+OK\r\n"); errWrite != nil {
-				return
-			}
-		}
-	}
-}
-
-func serveStalePreACKPluginConnection(conn net.Conn, subscriptions *atomic.Int32, pluginWrites *atomic.Int32, firstSubscribed chan struct{}, secondSubscribed chan struct{}, allowSecondAck chan struct{}, stop chan struct{}) {
-	defer func() { _ = conn.Close() }()
-	reader := bufio.NewReader(conn)
-	for {
-		args, errRead := readRegistryTestRedisCommand(reader)
-		if errRead != nil {
-			return
-		}
-		switch {
-		case len(args) > 0 && strings.EqualFold(args[0], "HELLO"):
-			if _, errWrite := io.WriteString(conn, "%6\r\n$6\r\nserver\r\n$5\r\nredis\r\n$5\r\nproto\r\n:3\r\n$2\r\nid\r\n:1\r\n$4\r\nmode\r\n$10\r\nstandalone\r\n$4\r\nrole\r\n$6\r\nmaster\r\n$7\r\nmodules\r\n*0\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "config":
-			payload := "credential-concurrency:\n  lifecycle-config-revision: 1\n  cpa-heartbeat-timeout: 100ms\n  cpa-cancel-bound: 100ms\nplugins:\n  enabled: true\n"
-			if _, errWrite := io.WriteString(conn, fmt.Sprintf("$%d\r\n%s\r\n", len(payload), payload)); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-sync":
-			payload := fmt.Sprintf(`{"schema_version":1,"expires_at":%q,"items":[]}`, time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano))
-			if _, errWrite := io.WriteString(conn, fmt.Sprintf("$%d\r\n%s\r\n", len(payload), payload)); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-tasks":
-			if _, errWrite := io.WriteString(conn, "$-1\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) > 0 && strings.EqualFold(args[0], "PING"):
-			if _, errWrite := io.WriteString(conn, "+PONG\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "RPUSH") && args[1] == "plugin-status":
-			pluginWrites.Add(1)
-			if _, errWrite := io.WriteString(conn, ":1\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "SUBSCRIBE") && args[1] == "config":
-			subscription := subscriptions.Add(1)
-			switch subscription {
-			case 1:
-				close(firstSubscribed)
-				<-stop
-				return
-			case 2:
-				close(secondSubscribed)
-				select {
-				case <-allowSecondAck:
-				case <-stop:
-					return
-				}
-				if _, errWrite := io.WriteString(conn, "*3\r\n$9\r\nsubscribe\r\n$6\r\nconfig\r\n:1\r\n"); errWrite != nil {
-					return
-				}
-				<-stop
-				return
-			}
-		default:
-			if _, errWrite := io.WriteString(conn, "+OK\r\n"); errWrite != nil {
-				return
-			}
-		}
-	}
-}
-
-func serveInitialOverlayPluginConnection(conn net.Conn, pluginSync chan struct{}, pluginStatus chan<- struct{}, pluginTasks chan struct{}, freshCommandProbe chan struct{}, subscribed chan<- struct{}, allowAck <-chan struct{}, earlyPluginRequest chan<- string, stop <-chan struct{}) {
-	defer func() { _ = conn.Close() }()
-	reader := bufio.NewReader(conn)
-	for {
-		args, errRead := readRegistryTestRedisCommand(reader)
-		if errRead != nil {
-			return
-		}
-		if len(args) >= 2 {
-			switch args[1] {
-			case "plugin-sync", "plugin-tasks", "plugin-status":
-				select {
-				case <-freshCommandProbe:
-				default:
-					select {
-					case earlyPluginRequest <- args[1]:
-					default:
-					}
-					return
-				}
-			}
-		}
-		switch {
-		case len(args) > 0 && strings.EqualFold(args[0], "HELLO"):
-			if _, errWrite := io.WriteString(conn, "%6\r\n$6\r\nserver\r\n$5\r\nredis\r\n$5\r\nproto\r\n:3\r\n$2\r\nid\r\n:1\r\n$4\r\nmode\r\n$10\r\nstandalone\r\n$4\r\nrole\r\n$6\r\nmaster\r\n$7\r\nmodules\r\n*0\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "config":
-			// This mock keeps subscriptions open without sending heartbeats.
-			payload := "credential-concurrency:\n  lifecycle-config-revision: 1\n  cpa-heartbeat-timeout: 30s\nplugins:\n  enabled: true\n"
-			if _, errWrite := io.WriteString(conn, fmt.Sprintf("$%d\r\n%s\r\n", len(payload), payload)); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-sync":
-			if home.Current() != nil {
-				return
-			}
-			close(pluginSync)
-			payload := fmt.Sprintf(`{"schema_version":1,"expires_at":%q,"items":[]}`, time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano))
-			if _, errWrite := io.WriteString(conn, fmt.Sprintf("$%d\r\n%s\r\n", len(payload), payload)); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "RPUSH") && args[1] == "plugin-status":
-			pluginStatus <- struct{}{}
-			if _, errWrite := io.WriteString(conn, ":1\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "GET") && args[1] == "plugin-tasks":
-			close(pluginTasks)
-			payload := `[{"id":1,"operation":"delete","plugin_id":"plugin-a"}]`
-			if _, errWrite := io.WriteString(conn, fmt.Sprintf("$%d\r\n%s\r\n", len(payload), payload)); errWrite != nil {
-				return
-			}
-		case len(args) > 0 && strings.EqualFold(args[0], "PING"):
-			close(freshCommandProbe)
-			if _, errWrite := io.WriteString(conn, "+PONG\r\n"); errWrite != nil {
-				return
-			}
-		case len(args) >= 2 && strings.EqualFold(args[0], "SUBSCRIBE") && args[1] == "config":
-			select {
-			case subscribed <- struct{}{}:
-			default:
-			}
-			select {
-			case <-allowAck:
 			case <-stop:
 				return
 			}
@@ -3087,6 +2430,11 @@ func TestServiceApplyConfigRuntimeSessionAffinityRebindOnModelsUpdatesInPlaceAnd
 			t.Fatalf("%s config runtime apply failed", label)
 		}
 		manager.RegisterExecutor(testExec)
+		// The synthetic provider has no catalog, so the runtime refresh drops its models.
+		for _, authID := range []string{authAID, authBID} {
+			registry.GetGlobalRegistry().RegisterClient(authID, provider, []*registry.ModelInfo{{ID: fableModel}, {ID: sonnetModel}})
+		}
+		manager.RefreshSchedulerAll()
 	}
 
 	applyRuntime(internalconfig.RoutingConfig{
@@ -3210,7 +2558,7 @@ func TestServiceSerializesHomeAndWatcherConfigRuntimeApply(t *testing.T) {
 		appliedMu.Unlock()
 		return true
 	}
-	client, _ := newHomePluginTaskTestClient(t, nil, 0)
+	client := newHomeTestClient(t)
 	queue := newHomeConfigWorkQueue()
 	queue.enqueue([]byte("routing:\n  strategy: fill-first\n"))
 	ready := make(chan struct{})

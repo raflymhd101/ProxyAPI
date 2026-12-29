@@ -16,15 +16,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	runtimeexecutor "github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers/openai"
-	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
 type copilotCatalogTransport func(*http.Request) (*http.Response, error)
@@ -589,85 +586,6 @@ func TestCopilotPublicModelsShareModelCooldown(t *testing.T) {
 	}
 }
 
-func TestCopilotRemovedNativeCooldownDoesNotFollowReusedAlias(t *testing.T) {
-	const alpha = "copilot/alpha"
-	const beta = "copilot/beta"
-	cfg := &config.Config{}
-	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetConfig(cfg)
-	service := &Service{cfg: cfg, coreManager: manager, pluginHost: pluginhost.New()}
-	t.Cleanup(func() {
-		sdkAuth.RegisterPluginAuthParser(nil)
-		sdktranslator.SetPluginHooks(nil)
-	})
-	auth := registerCopilotRoutingTestAuth(t, manager, "", "alpha", "beta")
-	if !service.refreshModelRegistrationForAuth(auth) {
-		t.Fatal("failed to publish Copilot catalog")
-	}
-
-	var calls []string
-	ctx := context.WithValue(t.Context(), "cliproxy.roundtripper", copilotCatalogTransport(func(req *http.Request) (*http.Response, error) {
-		body, errRead := io.ReadAll(req.Body)
-		if errRead != nil {
-			return nil, errRead
-		}
-		model := ojson.GetBytesNoCopy(body, "model").String()
-		calls = append(calls, model)
-		status, header := http.StatusOK, make(http.Header)
-		response := `{"object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`
-		if len(calls) == 1 {
-			status, response = http.StatusTooManyRequests, `{"error":{"message":"rate limited"}}`
-			header.Set("Retry-After", "60")
-		}
-		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(response))}, nil
-	}))
-	base := handlers.NewBaseAPIHandlers(&cfg.SDKConfig, manager)
-	request := func(model string) *interfaces.ErrorMessage {
-		payload := fmt.Appendf(nil, `{"model":%q,"messages":[{"role":"user","content":"hello"}]}`, model)
-		_, _, errMsg := base.ExecuteWithAuthManager(ctx, "openai", model, payload, "")
-		return errMsg
-	}
-	if errMsg := request(alpha); errMsg == nil || errMsg.StatusCode != http.StatusTooManyRequests || !slices.Equal(calls, []string{"alpha"}) {
-		t.Fatalf("alpha request = %+v, upstream calls = %v, want a 429 from alpha", errMsg, calls)
-	}
-	current, _ := manager.GetByID(auth.ID)
-	if state := current.ModelStates[alpha]; len(current.ModelStates) != 1 || state == nil || !state.Unavailable || !state.Quota.Exceeded {
-		t.Fatalf("want native alpha in cooldown, got %+v", current.ModelStates)
-	}
-
-	newCfg := &config.Config{
-		OAuthExcludedModels: map[string][]string{copilot.Provider: {alpha}},
-		OAuthModelAlias:     map[string][]config.OAuthModelAlias{copilot.Provider: {{Name: beta, Alias: alpha, Fork: true}}},
-	}
-	if !service.applyConfigUpdateWithAuthSynthesis(t.Context(), newCfg, false) {
-		t.Fatal("config refresh failed")
-	}
-	current, _ = manager.GetByID(auth.ID)
-	if len(current.ModelStates) != 0 || current.Unavailable || current.Quota.Exceeded {
-		t.Fatalf("config refresh retained or migrated alpha's cooldown: states = %+v, quota = %+v", current.ModelStates, current.Quota)
-	}
-	reg := registry.GetGlobalRegistry()
-	for _, id := range []string{beta, alpha} {
-		native := reg.LookupClientModelRoute(auth.ID, id).SourceModelID
-		if native != beta || reg.IsModelSuspendedForClient(auth.ID, id) || reg.IsModelQuotaExceededForClient(auth.ID, id) {
-			t.Fatalf("route %q was not published as available beta: native = %q", id, native)
-		}
-		if errMsg := request(id); errMsg != nil {
-			t.Fatalf("route %q failed after refresh: %v", id, errMsg.Error)
-		}
-	}
-	if !slices.Equal(calls, []string{"alpha", "beta", "beta"}) {
-		t.Fatalf("upstream calls = %v, want [alpha beta beta]", calls)
-	}
-	current, _ = manager.GetByID(auth.ID)
-	if _, hasAlpha := current.ModelStates[alpha]; hasAlpha {
-		t.Fatal("successful requests through the reused alias recreated alpha's state")
-	}
-	if state := current.ModelStates[beta]; state != nil && (state.Unavailable || state.Quota.Exceeded) {
-		t.Fatalf("beta inherited cooldown state: %+v", state)
-	}
-}
-
 func TestCopilotRestoreKeepsDistinctPublishedCooldowns(t *testing.T) {
 	for _, alias := range []string{"alpha", "alpha(high)"} {
 		t.Run(alias, func(t *testing.T) {
@@ -1105,5 +1023,82 @@ func TestCopilotBlockedCatalogDoesNotBlockSharedRefreshAndStops(t *testing.T) {
 	case <-r.wake:
 		t.Fatal("shutdown retained Copilot's hook subscription")
 	default:
+	}
+}
+
+func TestCopilotRemovedNativeCooldownDoesNotFollowReusedAlias(t *testing.T) {
+	const alpha = "copilot/alpha"
+	const beta = "copilot/beta"
+	cfg := &config.Config{}
+	manager := coreauth.NewManager(nil, nil, nil)
+	manager.SetConfig(cfg)
+	service := &Service{cfg: cfg, coreManager: manager}
+	t.Cleanup(func() {
+	})
+	auth := registerCopilotRoutingTestAuth(t, manager, "", "alpha", "beta")
+	if !service.refreshModelRegistrationForAuth(auth) {
+		t.Fatal("failed to publish Copilot catalog")
+	}
+
+	var calls []string
+	ctx := context.WithValue(t.Context(), "cliproxy.roundtripper", copilotCatalogTransport(func(req *http.Request) (*http.Response, error) {
+		body, errRead := io.ReadAll(req.Body)
+		if errRead != nil {
+			return nil, errRead
+		}
+		model := ojson.GetBytesNoCopy(body, "model").String()
+		calls = append(calls, model)
+		status, header := http.StatusOK, make(http.Header)
+		response := `{"object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`
+		if len(calls) == 1 {
+			status, response = http.StatusTooManyRequests, `{"error":{"message":"rate limited"}}`
+			header.Set("Retry-After", "60")
+		}
+		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(response))}, nil
+	}))
+	base := handlers.NewBaseAPIHandlers(&cfg.SDKConfig, manager)
+	request := func(model string) *interfaces.ErrorMessage {
+		payload := fmt.Appendf(nil, `{"model":%q,"messages":[{"role":"user","content":"hello"}]}`, model)
+		_, _, errMsg := base.ExecuteWithAuthManager(ctx, "openai", model, payload, "")
+		return errMsg
+	}
+	if errMsg := request(alpha); errMsg == nil || errMsg.StatusCode != http.StatusTooManyRequests || !slices.Equal(calls, []string{"alpha"}) {
+		t.Fatalf("alpha request = %+v, upstream calls = %v, want a 429 from alpha", errMsg, calls)
+	}
+	current, _ := manager.GetByID(auth.ID)
+	if state := current.ModelStates[alpha]; len(current.ModelStates) != 1 || state == nil || !state.Unavailable || !state.Quota.Exceeded {
+		t.Fatalf("want native alpha in cooldown, got %+v", current.ModelStates)
+	}
+
+	newCfg := &config.Config{
+		OAuthExcludedModels: map[string][]string{copilot.Provider: {alpha}},
+		OAuthModelAlias:     map[string][]config.OAuthModelAlias{copilot.Provider: {{Name: beta, Alias: alpha, Fork: true}}},
+	}
+	if !service.applyConfigUpdateWithAuthSynthesis(t.Context(), newCfg, false) {
+		t.Fatal("config refresh failed")
+	}
+	current, _ = manager.GetByID(auth.ID)
+	if len(current.ModelStates) != 0 || current.Unavailable || current.Quota.Exceeded {
+		t.Fatalf("config refresh retained or migrated alpha's cooldown: states = %+v, quota = %+v", current.ModelStates, current.Quota)
+	}
+	reg := registry.GetGlobalRegistry()
+	for _, id := range []string{beta, alpha} {
+		native := reg.LookupClientModelRoute(auth.ID, id).SourceModelID
+		if native != beta || reg.IsModelSuspendedForClient(auth.ID, id) || reg.IsModelQuotaExceededForClient(auth.ID, id) {
+			t.Fatalf("route %q was not published as available beta: native = %q", id, native)
+		}
+		if errMsg := request(id); errMsg != nil {
+			t.Fatalf("route %q failed after refresh: %v", id, errMsg.Error)
+		}
+	}
+	if !slices.Equal(calls, []string{"alpha", "beta", "beta"}) {
+		t.Fatalf("upstream calls = %v, want [alpha beta beta]", calls)
+	}
+	current, _ = manager.GetByID(auth.ID)
+	if _, hasAlpha := current.ModelStates[alpha]; hasAlpha {
+		t.Fatal("successful requests through the reused alias recreated alpha's state")
+	}
+	if state := current.ModelStates[beta]; state != nil && (state.Unavailable || state.Quota.Exceeded) {
+		t.Fatalf("beta inherited cooldown state: %+v", state)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 )
 
@@ -75,19 +74,15 @@ func (h *Handler) GetStaticModelDefinitions(c *gin.Context) {
 	normalizedChannel := strings.ToLower(channel)
 	models := registry.GetStaticModelDefinitionsByChannel(normalizedChannel)
 	fromStatic := len(models) > 0
-	fromPluginStatic := false
 	isV8 := c.GetBool(ConfigV8ContextKey)
 	var candidates []*registry.ModelInfo
-	if isV8 && (normalizedChannel == "antigravity" || !fromStatic || h.hasAuthModelProvider(normalizedChannel)) {
+	if isV8 && (normalizedChannel == "antigravity" || !fromStatic) {
 		candidates = registry.GetGlobalRegistry().GetModelCandidatesByProvider(normalizedChannel)
 	}
-	if !fromStatic {
-		models, fromPluginStatic = h.pluginStaticModelDefinitionsByChannel(channel)
-		if !fromPluginStatic && len(candidates) == 0 {
-			models = sortedAvailableModelsByProvider(channel)
-		}
+	if !fromStatic && len(candidates) == 0 {
+		models = sortedAvailableModelsByProvider(channel)
 	}
-	if (fromStatic || fromPluginStatic) && isV8 && (normalizedChannel == "copilot" || normalizedChannel == "devin") {
+	if fromStatic && isV8 && (normalizedChannel == "copilot" || normalizedChannel == "devin") {
 		// Expose the same IDs used for OAuth rules before aliases and credential prefixes.
 		prefix := normalizedChannel + "/"
 		for _, model := range models {
@@ -145,31 +140,6 @@ func mergeModelDefinitionCandidates(base, candidates []*registry.ModelInfo) []*r
 		merged = append(merged, candidate)
 	}
 	return merged
-}
-
-func (h *Handler) hasAuthModelProvider(channel string) bool {
-	var host *pluginhost.Host
-	if h != nil {
-		h.mu.Lock()
-		host = h.pluginHost
-		h.mu.Unlock()
-	}
-	return host != nil && host.HasAuthModelProvider(channel)
-}
-
-func (h *Handler) pluginStaticModelDefinitionsByChannel(channel string) ([]*registry.ModelInfo, bool) {
-	var host *pluginhost.Host
-	if h != nil {
-		h.mu.Lock()
-		host = h.pluginHost
-		h.mu.Unlock()
-	}
-	if host != nil {
-		if models := host.ModelsForProvider(channel); len(models) > 0 {
-			return models, true
-		}
-	}
-	return nil, false
 }
 
 func sortedAvailableModelsByProvider(channel string) []*registry.ModelInfo {

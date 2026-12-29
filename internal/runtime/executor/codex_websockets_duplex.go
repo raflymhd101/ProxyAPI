@@ -246,117 +246,6 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 			}
 			return true, true
 		}
-		finalBeforeHeaders := func(current, intercepted http.Header, clear []string) http.Header {
-			if intercepted != nil {
-				if len(intercepted) == 0 {
-					return nil
-				}
-				return intercepted.Clone()
-			}
-			if len(current) == 0 {
-				return nil
-			}
-			out := current.Clone()
-			for _, key := range clear {
-				out.Del(key)
-			}
-			if len(out) == 0 {
-				return nil
-			}
-			return out
-		}
-		mergeAfterHeaders := func(current, updates http.Header, clear []string) http.Header {
-			if updates == nil && len(clear) == 0 {
-				if len(current) == 0 {
-					return nil
-				}
-				return current.Clone()
-			}
-			out := http.Header{}
-			if len(current) > 0 {
-				out = current.Clone()
-			}
-			for _, key := range clear {
-				out.Del(key)
-			}
-			for key, values := range updates {
-				out.Del(key)
-				for _, value := range values {
-					out.Add(key, value)
-				}
-			}
-			if len(out) == 0 {
-				return nil
-			}
-			return out
-		}
-		rejectTerminated := func(resp cliproxyexecutor.RequestAfterAuthInterceptResponse) bool {
-			status := resp.StatusCode
-			if status < 400 || status > 599 {
-				status = http.StatusForbidden
-			}
-			msg := "request terminated by plugin"
-			if len(resp.ResponseBody) > 0 {
-				if parsed := strings.TrimSpace(ojson.GetBytesNoCopy(resp.ResponseBody, "error.message").String()); parsed != "" {
-					msg = parsed
-				} else if trimmed := strings.TrimSpace(string(resp.ResponseBody)); trimmed != "" {
-					msg = trimmed
-				}
-			}
-			payload, _ := json.Marshal(map[string]any{
-				"type": "error", "status": status,
-				"error": map[string]string{"type": "invalid_request_error", "message": msg},
-			})
-			select {
-			case out <- cliproxyexecutor.StreamChunk{Payload: payload}:
-				consumedPayload = nil
-				return true
-			case <-streamCtx.Done():
-				return false
-			}
-		}
-		interceptTurnPayload := func(payload []byte, baseHeaders http.Header) ([]byte, http.Header, bool, bool) {
-			if opts.RequestBeforeAuthInterceptor == nil && opts.RequestAfterAuthInterceptor == nil {
-				return payload, baseHeaders, true, true
-			}
-			curHeaders := baseHeaders
-			if curHeaders != nil {
-				curHeaders = curHeaders.Clone()
-			}
-			interceptReq := cliproxyexecutor.RequestAfterAuthInterceptRequest{
-				SourceFormat:   opts.SourceFormat,
-				Model:          req.Model,
-				RequestedModel: boundModel,
-				Stream:         true,
-				Headers:        curHeaders,
-				Body:           payload,
-				Metadata:       opts.Metadata,
-			}
-			if opts.RequestBeforeAuthInterceptor != nil {
-				resp := opts.RequestBeforeAuthInterceptor(streamCtx, interceptReq)
-				curHeaders = finalBeforeHeaders(curHeaders, resp.Headers, resp.ClearHeaders)
-				if len(resp.Body) > 0 {
-					payload = resp.Body
-					interceptReq.Body = payload
-				}
-				interceptReq.Headers = curHeaders
-				if resp.Terminate {
-					return payload, curHeaders, false, rejectTerminated(resp)
-				}
-			}
-			if opts.RequestAfterAuthInterceptor != nil {
-				interceptReq.ToFormat = sdktranslator.FromString("codex")
-				resp := opts.RequestAfterAuthInterceptor(streamCtx, interceptReq)
-				curHeaders = mergeAfterHeaders(curHeaders, resp.Headers, resp.ClearHeaders)
-				if len(resp.Body) > 0 {
-					payload = resp.Body
-				}
-				if resp.Terminate {
-					return payload, curHeaders, false, rejectTerminated(resp)
-				}
-			}
-			return payload, curHeaders, true, true
-		}
 		processCreatePayload := func(payload []byte) bool {
 			consumedPayload = payload
 			if allowed, keepOpen := authorizePayload(payload, false); !allowed {
@@ -392,12 +281,7 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 				fail(cliproxyexecutor.NewUpstreamWebsocketReplayRequiredError())
 				return false
 			}
-			var turnHeaders http.Header
-			var allowed, keepOpen bool
-			payload, turnHeaders, allowed, keepOpen = interceptTurnPayload(payload, opts.Headers)
-			if !allowed {
-				return keepOpen
-			}
+			turnHeaders := opts.Headers
 			model = req.Model
 			if model == "" {
 				model = boundModel
@@ -589,15 +473,6 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 				if cliproxyexecutor.IsUpstreamWebsocketTurnError(errPrepare) {
 					return rejectPreviousResponseNotFound(eventID)
 				}
-				var compactionErr *helps.CompactionHookError
-				if errors.As(errPrepare, &compactionErr) {
-					status := compactionErr.StatusCode()
-					errType := "invalid_request_error"
-					if status >= 500 {
-						errType = "server_error"
-					}
-					return emitDuplexError(status, errType, "", "", compactionErr.Error(), eventID)
-				}
 				if status := helps.CodexSessionInstructionErrorStatus(errPrepare); status != 0 {
 					errType := "invalid_request_error"
 					if status >= 500 {
@@ -705,15 +580,7 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 						}
 						continue
 					}
-					var steerHeaders http.Header
-					var allowed, keepOpen bool
-					payload, steerHeaders, allowed, keepOpen = interceptTurnPayload(payload, opts.Headers)
-					if !allowed {
-						if !keepOpen {
-							return
-						}
-						continue
-					}
+					steerHeaders := opts.Headers
 					// Steering carries business input but must not inherit response.create defaults.
 					steerReq := req
 					steerReq.Payload = payload
@@ -723,19 +590,6 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 					steerBaseModel := thinking.ParseSuffix(req.Model).ModelName
 					steerIsCompat, errExpand := e.expandCodexResponsesCompaction(streamCtx, auth, &steerReq, &steerOpts, steerBaseModel)
 					if errExpand != nil {
-						var compactionErr *helps.CompactionHookError
-						if errors.As(errExpand, &compactionErr) {
-							steerEventID := strings.Clone(strings.TrimSpace(ojson.GetBytesNoCopy(steerReq.Payload, "event_id").String()))
-							status := compactionErr.StatusCode()
-							errType := "invalid_request_error"
-							if status >= 500 {
-								errType = "server_error"
-							}
-							if !emitDuplexError(status, errType, "", "", compactionErr.Error(), steerEventID) {
-								return
-							}
-							continue
-						}
 						fail(compactionExpandError(errExpand))
 						return
 					}
@@ -1027,7 +881,6 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 			}
 			observeCodexTokenEvent(reporter, payload)
 			helps.AppendCodexAPIWebsocketResponse(ctx, e.cfg, payload)
-			helps.EmitWebSocketResponseEvent(ctx, opts, auth, e.Identifier(), req.Model, payload)
 			// Steering acknowledgements, pending notifications and failures are opaque:
 			// preserve their IDs, input, sequence numbers and event types byte-for-byte.
 			if strings.HasPrefix(eventType, "response.steer.") {

@@ -951,14 +951,6 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 			continue
 		}
 		executionParent := context.WithValue(c.Request.Context(), "gin", c)
-		executionParent, routeOverridesModelResolution := h.PrepareStreamModelRoute(
-			executionParent,
-			h.HandlerType(),
-			requestModelName,
-			payload,
-		)
-		pluginExecutorID := handlers.PreparedStreamPluginExecutor(executionParent)
-		isPluginExecutorRoute := pluginExecutorID != ""
 		if pinnedAuthID != "" {
 			pinnedAuth, homeRuntime, ok := sessionAuthByIDWithSource(pinnedAuthID)
 			providerKey := ""
@@ -991,7 +983,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 				useUpstreamWebsocketPassthrough = provider == "codex" || provider == "xai"
 			}
 		}
-		nativeWebsocketPassthrough := !routeOverridesModelResolution && responsesWebsocketNativePassthroughAllowed(
+		nativeWebsocketPassthrough := responsesWebsocketNativePassthroughAllowed(
 			upstreamMode,
 			useUpstreamWebsocketPassthrough,
 			pinnedAuthID,
@@ -1017,48 +1009,27 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 			passthroughModelName = ""
 		}
 
-		// A completed compaction response is direct evidence that the active target
-		// (whether a specific plugin executor, a specific auth on standard route, or a specific auth on provider route)
+		// A completed compaction response is direct evidence that the active auth
 		// supports compaction replay.
 		observedCompactionReplayAuthID := ""
 		observedCompactionSupported := false
 		if observedCompaction.modelName != "" &&
 			h.responsesWebsocketResolvedModelName(observedCompaction.modelName) == h.responsesWebsocketResolvedModelName(requestModelName) {
-			if isPluginExecutorRoute {
-				if observedCompaction.pluginID != "" && observedCompaction.pluginID == pluginExecutorID {
-					observedCompactionSupported = true
-				}
-			} else if observedCompaction.pluginID == "" {
-				currentProvider, currentTargetModel := handlers.PreparedStreamProviderRoute(executionParent)
-				providerRouteMatches := (observedCompaction.provider == currentProvider && observedCompaction.targetModel == currentTargetModel)
-				if providerRouteMatches && observedCompaction.authID != "" {
-					if currentProvider != "" {
-						// Provider route override: validate against the auth that observed compaction on this provider route.
-						// A leftover pinnedAuthID from an earlier unrouted turn must not veto the routed compaction auth.
-						if compactionAuth, _, ok := sessionAuthByIDWithSource(observedCompaction.authID); ok && compactionAuth != nil {
-							if compactionAuth.Status == coreauth.StatusActive {
-								observedCompactionSupported = true
-								observedCompactionReplayAuthID = observedCompaction.authID
-							}
+			if observedCompaction.authID != "" {
+				if pinnedAuthID != "" {
+					if pinnedAuthID == observedCompaction.authID {
+						observedCompactionSupported = true
+						observedCompactionReplayAuthID = observedCompaction.authID
+					}
+				} else if compactionAuth, homeRuntime, ok := sessionAuthByIDWithSource(observedCompaction.authID); ok && compactionAuth != nil {
+					if homeRuntime {
+						if compactionAuth.Status == coreauth.StatusActive {
+							observedCompactionSupported = true
+							observedCompactionReplayAuthID = observedCompaction.authID
 						}
-					} else {
-						// Standard auth route:
-						if pinnedAuthID != "" {
-							if pinnedAuthID == observedCompaction.authID {
-								observedCompactionSupported = true
-								observedCompactionReplayAuthID = observedCompaction.authID
-							}
-						} else if compactionAuth, homeRuntime, ok := sessionAuthByIDWithSource(observedCompaction.authID); ok && compactionAuth != nil {
-							if homeRuntime {
-								if compactionAuth.Status == coreauth.StatusActive {
-									observedCompactionSupported = true
-									observedCompactionReplayAuthID = observedCompaction.authID
-								}
-							} else if h.responsesWebsocketPinnedAuthMatchesModel(compactionAuth, requestModelName, observedCompaction.modelKey, false) {
-								observedCompactionSupported = true
-								observedCompactionReplayAuthID = observedCompaction.authID
-							}
-						}
+					} else if h.responsesWebsocketPinnedAuthMatchesModel(compactionAuth, requestModelName, observedCompaction.modelKey, false) {
+						observedCompactionSupported = true
+						observedCompactionReplayAuthID = observedCompaction.authID
 					}
 				}
 			}
@@ -1078,7 +1049,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		var updatedLastRequest []byte
 		var errMsg *interfaces.ErrorMessage
 		previousResponseID := strings.TrimSpace(ojson.GetBytesNoCopy(payload, "previous_response_id").String())
-		isPrewarm := (!useUpstreamWebsocketPassthrough || isPluginExecutorRoute) && shouldHandleResponsesWebsocketPrewarmLocally(payload, false)
+		isPrewarm := !useUpstreamWebsocketPassthrough && shouldHandleResponsesWebsocketPrewarmLocally(payload, false)
 		if pendingPrewarmID != "" && previousResponseID != "" {
 			if previousResponseID != pendingPrewarmID {
 				errMsg = responsesWebsocketPreviousResponseNotFoundError()
@@ -1199,10 +1170,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		}
 
 		modelName := strings.Clone(ojson.GetBytesNoCopy(requestJSON, "model").String())
-		executionAuthID := ""
-		if !routeOverridesModelResolution {
-			executionAuthID = pinnedAuthID
-		}
+		executionAuthID := pinnedAuthID
 		if executionAuthID == "" {
 			executionAuthID = observedCompactionReplayAuthID
 		}
@@ -1323,7 +1291,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 				codexDuplexStream.Store(duplexInput != nil && attemptedUpstreamMode == responsesWebsocketUpstreamModeWS && strings.EqualFold(strings.TrimSpace(selectedAuth.Provider), "codex"))
 				preserveNativeOutput.Store(nativeRequest && strings.EqualFold(strings.TrimSpace(selectedAuth.Provider), "codex"))
 			})
-			if executionAuthID != "" && !isPluginExecutorRoute {
+			if executionAuthID != "" {
 				cliCtx = handlers.WithPinnedAuthID(cliCtx, executionAuthID)
 			}
 			if len(excludedAuthIDs) > 0 {
@@ -1339,8 +1307,8 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 				dataChan, _, errChan = h.ExecuteStreamWithAuthManager(cliCtx, h.HandlerType(), modelName, requestJSON, "")
 			}
 			if !selectedAuthObserved {
-				// Plugin/alternate routes bypass auth selection. Keep canonical HTTP-mode
-				// state instead of inheriting the previous pinned websocket mode.
+				// No auth was selected. Keep canonical HTTP-mode state instead of
+				// inheriting the previous pinned websocket mode.
 				attemptedUpstreamMode = responsesWebsocketUpstreamModeHTTP
 			}
 			// A connection-scoped continuation cannot rotate credentials in place. Suppress
@@ -1558,34 +1526,14 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 			lastResponseOutput = completedOutput
 			if inputContainsFullTranscript(util.ParseGJSONBytesNoCopy(completedOutput)) {
 				_, modelKey := responsesWebsocketProviderSetForModel(h.responsesWebsocketResolvedModelName(modelName))
-				if isPluginExecutorRoute {
-					observedCompaction = responsesWebsocketObservedCompactionState{
-						modelName: modelName,
-						modelKey:  modelKey,
-						pluginID:  pluginExecutorID,
-					}
-				} else {
-					currentProvider, currentTargetModel := handlers.PreparedStreamProviderRoute(executionParent)
-					observedCompaction = responsesWebsocketObservedCompactionState{
-						modelName:   modelName,
-						modelKey:    modelKey,
-						provider:    currentProvider,
-						targetModel: currentTargetModel,
-						authID:      lastAttemptedAuthID,
-					}
+				observedCompaction = responsesWebsocketObservedCompactionState{
+					modelName: modelName,
+					modelKey:  modelKey,
+					authID:    lastAttemptedAuthID,
 				}
 			} else if observedCompaction.modelName != "" {
 				targetMismatch := false
-				currentProvider, currentTargetModel := handlers.PreparedStreamProviderRoute(executionParent)
 				if h.responsesWebsocketResolvedModelName(observedCompaction.modelName) != h.responsesWebsocketResolvedModelName(modelName) {
-					targetMismatch = true
-				} else if isPluginExecutorRoute {
-					if pluginExecutorID != observedCompaction.pluginID {
-						targetMismatch = true
-					}
-				} else if observedCompaction.pluginID != "" {
-					targetMismatch = true
-				} else if currentProvider != observedCompaction.provider || currentTargetModel != observedCompaction.targetModel {
 					targetMismatch = true
 				} else if observedCompaction.authID != "" && lastAttemptedAuthID != "" && observedCompaction.authID != lastAttemptedAuthID {
 					targetMismatch = true
@@ -1601,12 +1549,9 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 }
 
 type responsesWebsocketObservedCompactionState struct {
-	modelName   string
-	modelKey    string
-	authID      string
-	pluginID    string
-	provider    string
-	targetModel string
+	modelName string
+	modelKey  string
+	authID    string
 }
 
 func (s *responsesWebsocketObservedCompactionState) clear() {

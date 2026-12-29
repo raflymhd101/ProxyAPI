@@ -12,7 +12,6 @@ import (
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy"
 	log "github.com/sirupsen/logrus"
 )
@@ -25,20 +24,14 @@ import (
 //   - cfg: The application configuration
 //   - configPath: The path to the configuration file
 //   - localPassword: Optional password accepted for local management requests
-func StartService(cfg *config.Config, configPath string, localPassword string) error {
-	return StartServiceWithPluginHost(cfg, configPath, localPassword, nil)
-}
-
-// StartServiceWithPluginHost builds and runs the proxy service with a shared plugin host.
+//   - serverOptions: Optional extra API server options
+//
 // Startup and runtime failures are returned after cleanup; cancellation is a normal shutdown.
-func StartServiceWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) error {
+func StartService(cfg *config.Config, configPath string, localPassword string, serverOptions ...api.ServerOption) error {
 	builder := cliproxy.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).
 		WithLocalManagementPassword(localPassword)
-	if host != nil {
-		builder = builder.WithPluginHost(host)
-	}
 	if len(serverOptions) > 0 {
 		builder = builder.WithServerOptions(serverOptions...)
 	}
@@ -72,19 +65,11 @@ func StartServiceWithPluginHost(cfg *config.Config, configPath string, localPass
 
 // StartServiceBackground starts the proxy service in a background goroutine
 // and returns a cancel function for shutdown and a done channel.
-func StartServiceBackground(cfg *config.Config, configPath string, localPassword string) (cancel func(), done <-chan struct{}) {
-	return StartServiceBackgroundWithPluginHost(cfg, configPath, localPassword, nil)
-}
-
-// StartServiceBackgroundWithPluginHost starts the proxy service with a shared plugin host.
-func StartServiceBackgroundWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) (cancel func(), done <-chan struct{}) {
+func StartServiceBackground(cfg *config.Config, configPath string, localPassword string, serverOptions ...api.ServerOption) (cancel func(), done <-chan struct{}) {
 	builder := cliproxy.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).
 		WithLocalManagementPassword(localPassword)
-	if host != nil {
-		builder = builder.WithPluginHost(host)
-	}
 	if len(serverOptions) > 0 {
 		builder = builder.WithServerOptions(serverOptions...)
 	}

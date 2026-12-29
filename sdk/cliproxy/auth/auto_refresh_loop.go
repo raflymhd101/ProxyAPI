@@ -282,10 +282,6 @@ func (l *authAutoRefreshLoop) handleDueAuth(ctx context.Context, now time.Time, 
 	shouldRefresh := manager.shouldRefresh(auth, now)
 	exec, _ := manager.executorLocked(executorKeyFromAuth(auth))
 	hasExecutor := exec != nil
-	if !hasExecutor && shouldSchedule && shouldRefresh {
-		plugin, _ := manager.refreshRoute(auth, now)
-		hasExecutor = plugin != nil
-	}
 	registrationEpoch := auth.RegistrationEpoch
 	manager.mu.RUnlock()
 

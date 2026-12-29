@@ -186,43 +186,16 @@ func (m *Manager) queueRefreshUnschedule(authID string) {
 	loop.remove(authID)
 }
 
-// SetPluginAuthRefresher also rechecks credentials skipped before a plugin reload.
-func (m *Manager) SetPluginAuthRefresher(refresher PluginAuthRefresher) {
-	if m == nil {
-		return
-	}
-	m.pluginRefresherMu.Lock()
-	m.pluginRefresher = refresher
-	m.pluginRefresherMu.Unlock()
-
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	if loop := m.refreshLoop; loop != nil {
-		for id, a := range m.auths {
-			if strings.EqualFold(authAttribute(a, AttributePluginOwned), "true") {
-				loop.queueReschedule(id)
-			}
-		}
-	}
-}
-
 // Only the missing-grant exception changes the execution route. Native grants,
 // runtime evaluators and Home continue through the registered executor.
-func (m *Manager) refreshRoute(a *Auth, now time.Time) (plugin PluginAuthRefresher, supported bool) {
+func (m *Manager) refreshRoute(a *Auth, now time.Time) bool {
 	if authDisallowsRefresh(a) {
-		return nil, false
+		return false
 	}
 	caps := m.refreshCapabilities(a)
 	// Native Codex executors may recover a grant from disk on explicit refresh.
 	pluginCodex := strings.EqualFold(authAttribute(a, AttributePluginOwned), "true") && caps.codexRefreshUnavailable(a, now)
-	if !pluginCodex && !caps.claudeRefreshUnavailable(a) {
-		return nil, true
-	}
-	plugin, _ = caps.PluginRenewal.(PluginAuthRefresher)
-	if plugin == nil || !plugin.CanRefreshAuth(a) {
-		return nil, false
-	}
-	return plugin, true
+	return !pluginCodex && !caps.claudeRefreshUnavailable(a)
 }
 
 func (m *Manager) shouldRefresh(a *Auth, now time.Time) bool {
@@ -2147,14 +2120,13 @@ func (m *Manager) refreshAuthForRequestAtVersion(ctx context.Context, id, failed
 	if bulk, _ := ctx.Value(bulkForceRefreshContextKey{}).(bool); bulk && m.shouldSkipAntigravityBulkRefresh(auth) {
 		return nil, errBulkRefreshAntigravityPaused
 	}
-	plugin, supported := m.refreshRoute(auth, time.Now())
-	if !supported {
+	if !m.refreshRoute(auth, time.Now()) {
 		return nil, errors.New("auth does not support token refresh")
 	}
-	if exec == nil && plugin == nil {
+	if exec == nil {
 		return nil, errors.New("auth or executor not found")
 	}
-	if plugin == nil && strings.EqualFold(strings.TrimSpace(auth.Provider), "codex") {
+	if strings.EqualFold(strings.TrimSpace(auth.Provider), "codex") {
 		if resolver, okResolver := store.(interface {
 			RefreshJournalFor(*Auth) (codex.RefreshJournal, error)
 		}); okResolver {
@@ -2330,15 +2302,7 @@ func (m *Manager) refreshAuthForRequestAtVersion(ctx context.Context, id, failed
 	refreshCtx := m.withExecutionAuthRefresh(ctx, executionAuthRefreshOptions{holdRefreshLock: true})
 	var updated *Auth
 	var err error
-	if plugin != nil {
-		var handled bool
-		updated, handled, err = plugin.RefreshAuth(refreshCtx, base.Clone())
-		if err == nil && (!handled || updated == nil) {
-			err = errors.New("plugin did not refresh credential")
-		}
-	} else {
-		updated, err = exec.Refresh(refreshCtx, base.Clone())
-	}
+	updated, err = exec.Refresh(refreshCtx, base.Clone())
 	// A background refresh has no request to replay. Its existing version
 	// checks protect the store; only an in-flight request needs lineage proof.
 	if err == nil && requestAttemptedAuthsFromContext(ctx) != nil {
@@ -3070,9 +3034,7 @@ func (m *Manager) invalidateDisabledSessionAffinity(snapshot *Auth) {
 		return
 	}
 	if affinity, okAffinity := sel.(*SessionAffinitySelector); okAffinity && affinity != nil {
-		if released, protectedModels := affinity.invalidateDisabledAuthWithProtectedModels(snapshot.ID); released {
-			m.releasePluginSessionBindingsForAuth(snapshot.ID, protectedModels...)
-		}
+		affinity.invalidateDisabledAuthWithProtectedModels(snapshot.ID)
 		return
 	}
 	if invalidator, ok := sel.(interface{ InvalidateDisabledAuth(string) }); ok && invalidator != nil {
@@ -3157,8 +3119,7 @@ func (m *Manager) ForceRefreshAll(ctx context.Context) []ForceRefreshResult {
 		if auth == nil || auth.Disabled || auth.Status == StatusDisabled || m.shouldSkipAntigravityBulkRefresh(auth) {
 			continue
 		}
-		plugin, supported := m.refreshRoute(auth, time.Now())
-		if supported && (plugin != nil || authHasRefreshCredential(auth) || auth.Runtime != nil) {
+		if m.refreshRoute(auth, time.Now()) && (authHasRefreshCredential(auth) || auth.Runtime != nil) {
 			ids = append(ids, id)
 		}
 	}

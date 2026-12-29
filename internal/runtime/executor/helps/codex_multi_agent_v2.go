@@ -277,7 +277,7 @@ func translateRequestWithAPIKeyModelCompatibilityForExecutor(ctx context.Context
 
 	summaryConfig := thinking.ExtractTranslatedSummaryConfig(payload, from.String(), to.String())
 	translated = thinking.ApplySummaryConfigForModel(translated, to.String(), model, summaryConfig)
-	return sdktranslator.NormalizeRequest(ctx, from, to, model, translated, stream), convertErr
+	return translated, convertErr
 }
 
 // HasCodexMultiAgentV2NamespaceConflict reports whether the request defines

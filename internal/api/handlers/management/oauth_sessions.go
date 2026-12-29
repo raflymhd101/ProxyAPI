@@ -25,7 +25,6 @@ const (
 
 const (
 	oauthSessionSourceBuiltin = "builtin"
-	oauthSessionSourcePlugin  = "plugin"
 )
 
 var (
@@ -134,41 +133,6 @@ func (s *oauthSessionStore) RegisterWithProxy(state, provider, proxyURL string) 
 		CreatedAt: now,
 		ExpiresAt: now.Add(s.ttl),
 	}
-}
-
-func (s *oauthSessionStore) RegisterPlugin(state, provider string, metadata map[string]any) error {
-	return s.RegisterPluginWithProxy(state, provider, metadata, "")
-}
-
-func (s *oauthSessionStore) RegisterPluginWithProxy(state, provider string, metadata map[string]any, proxyURL string) error {
-	state = strings.TrimSpace(state)
-	provider = strings.ToLower(strings.TrimSpace(provider))
-	proxyURL = strings.TrimSpace(proxyURL)
-	if state == "" || provider == "" {
-		return fmt.Errorf("%w: empty state or provider", errInvalidOAuthState)
-	}
-	if errState := ValidateOAuthState(state); errState != nil {
-		return errState
-	}
-	now := time.Now()
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.purgeExpiredLocked(now)
-	if _, ok := s.sessions[state]; ok {
-		return errOAuthSessionExists
-	}
-	s.sessions[state] = oauthSession{
-		Provider:  provider,
-		Status:    "",
-		Source:    oauthSessionSourcePlugin,
-		ProxyURL:  proxyURL,
-		Metadata:  cloneOAuthSessionMetadata(metadata),
-		CreatedAt: now,
-		ExpiresAt: now.Add(s.ttl),
-	}
-	return nil
 }
 
 func (s *oauthSessionStore) SetError(state, message string) {
@@ -496,14 +460,6 @@ func RegisterOAuthSessionWithProxy(state, provider, proxyURL string) {
 	oauthSessions.RegisterWithProxy(state, provider, proxyURL)
 }
 
-func RegisterPluginOAuthSession(state, provider string, metadata map[string]any) error {
-	return oauthSessions.RegisterPlugin(state, provider, metadata)
-}
-
-func RegisterPluginOAuthSessionWithProxy(state, provider string, metadata map[string]any, proxyURL string) error {
-	return oauthSessions.RegisterPluginWithProxy(state, provider, metadata, proxyURL)
-}
-
 func GetOAuthSessionProxyURL(state string) string {
 	session, ok := oauthSessions.Get(state)
 	if !ok || session.Completed || session.Status != "" {
@@ -558,10 +514,6 @@ func CompleteOAuthSessionsByProvider(provider string) int {
 	return oauthSessions.CompleteProvider(provider, oauthSessionSourceBuiltin)
 }
 
-func CompletePluginOAuthSessionsByProvider(provider string) int {
-	return oauthSessions.CompleteProvider(provider, oauthSessionSourcePlugin)
-}
-
 func GetOAuthSession(state string) (provider string, status string, ok bool) {
 	session, ok := oauthSessions.Get(state)
 	if !ok || session.Completed {
@@ -570,12 +522,12 @@ func GetOAuthSession(state string) (provider string, status string, ok bool) {
 	return session.Provider, session.Status, true
 }
 
-func GetOAuthSessionDetails(state string) (provider string, status string, isPlugin bool, metadata map[string]any, completed bool, ok bool) {
+func GetOAuthSessionDetails(state string) (provider string, status string, metadata map[string]any, completed bool, ok bool) {
 	session, ok := oauthSessions.Get(state)
 	if !ok {
-		return "", "", false, nil, false, false
+		return "", "", nil, false, false
 	}
-	return session.Provider, session.Status, session.Source == oauthSessionSourcePlugin, cloneOAuthSessionMetadata(session.Metadata), session.Completed, true
+	return session.Provider, session.Status, cloneOAuthSessionMetadata(session.Metadata), session.Completed, true
 }
 
 func IsOAuthSessionPending(state, provider string) bool {
@@ -662,10 +614,10 @@ func NormalizeOAuthCallbackProvider(provider string) (string, error) {
 	if normalized, errNormalize := NormalizeOAuthProvider(provider); errNormalize == nil {
 		return normalized, nil
 	}
-	return NormalizePluginOAuthCallbackProvider(provider)
+	return normalizeOAuthProviderSlug(provider)
 }
 
-func NormalizePluginOAuthCallbackProvider(provider string) (string, error) {
+func normalizeOAuthProviderSlug(provider string) (string, error) {
 	trimmed := strings.ToLower(strings.TrimSpace(provider))
 	if trimmed == "" {
 		return "", errUnsupportedOAuthFlow
@@ -680,14 +632,6 @@ func NormalizePluginOAuthCallbackProvider(provider string) (string, error) {
 		}
 	}
 	return trimmed, nil
-}
-
-func normalizeOAuthCallbackProviderForPendingSession(provider, state string) (string, error) {
-	session, ok := oauthSessions.Get(state)
-	if ok && session.Source == oauthSessionSourcePlugin {
-		return NormalizePluginOAuthCallbackProvider(provider)
-	}
-	return NormalizeOAuthCallbackProvider(provider)
 }
 
 type oauthCallbackFilePayload struct {
@@ -756,7 +700,7 @@ func writeOAuthCallbackFile(authDir, canonicalProvider, state, code, errorMessag
 }
 
 func WriteOAuthCallbackFileForPendingSession(authDir, provider, state, code, errorMessage string) (string, error) {
-	canonicalProvider, err := normalizeOAuthCallbackProviderForPendingSession(provider, state)
+	canonicalProvider, err := NormalizeOAuthCallbackProvider(provider)
 	if err != nil {
 		return "", err
 	}

@@ -134,27 +134,7 @@ func (m *Manager) HasSchedulerContinuity() bool {
 		_, supported := m.canRunCodexContinuity(context.Background(), []string{"codex"})
 		return supported
 	}
-	return m.snapshotSchedulerContinuity() != nil
-}
-
-func (m *Manager) snapshotSchedulerContinuity() PluginSchedulerContinuity {
-	if m == nil {
-		return nil
-	}
-	m.mu.RLock()
-	scheduler := m.pluginScheduler
-	m.mu.RUnlock()
-	if scheduler == nil {
-		return nil
-	}
-	if state, ok := scheduler.(pluginSchedulerState); ok && !state.HasScheduler() {
-		return nil
-	}
-	continuity, ok := scheduler.(PluginSchedulerContinuity)
-	if !ok || continuity == nil || !continuity.HasSchedulerContinuity() {
-		return nil
-	}
-	return continuity
+	return false
 }
 
 type continuityOutcome int
@@ -371,11 +351,7 @@ func (m *Manager) canRunCodexContinuity(ctx context.Context, providers []string)
 		}
 		return &homeSchedulerContinuity{client: client, manager: m}, true
 	}
-	continuity := m.snapshotSchedulerContinuity()
-	if continuity == nil {
-		return nil, false
-	}
-	return continuity, true
+	return nil, false
 }
 
 func providersIncludeCodex(providers []string) bool {

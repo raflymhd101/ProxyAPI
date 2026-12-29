@@ -217,7 +217,7 @@ func (e *AntigravityExecutor) Execute(ctx context.Context, auth *cliproxyauth.Au
 		return helps.ExecuteGeminiOpenAIImage(ctx, e.Identifier(), auth, req, opts, e.Execute)
 	}
 	if helps.HasResponsesCompactionItem(req.Payload) || helps.HasResponsesCompactionItem(opts.OriginalRequest) {
-		if errExpand := helps.ExpandResponsesCompactionCapsulesWithContext(ctx, &req, &opts, e.Identifier()); errExpand != nil {
+		if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, e.Identifier()); errExpand != nil {
 			return resp, compactionExpandError(errExpand)
 		}
 	}
@@ -919,16 +919,9 @@ func validateAntigravityPublicCompactionSummary(payload []byte) error {
 func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (resp cliproxyexecutor.Response, err error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	payload := helps.ResponsesCompactionSourcePayload(req, opts)
-	decision := helps.EvaluatePluginCompaction(ctx, e.Identifier(), req, opts, baseModel, payload)
-	if errReject := helps.PluginCompactionRejectionError(decision); errReject != nil {
-		return resp, errReject
-	}
-	if helps.PluginCompactionHasTakeover(decision) {
-		return helps.BuildPluginCompactionResponse(ctx, nil, auth, e.Identifier(), req, opts, baseModel, decision)
-	}
 
 	replaySessionKey := antigravityReasoningReplayClientSessionKey(ctx, req, opts)
-	summaryPayload, errPrep := helps.PreparePluginOrDefaultCompactionSummaryPayload(payload, baseModel, decision, true)
+	summaryPayload, errPrep := helps.PrepareCompactionSummaryPayload(payload, baseModel, true)
 	if errPrep != nil {
 		return resp, statusErr{code: http.StatusBadRequest, msg: errPrep.Error()}
 	}
@@ -944,7 +937,6 @@ func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *clipr
 	summaryOpts.OriginalRequest = nil
 	summaryOpts.SourceFormat = sdktranslator.FormatOpenAIResponse
 	summaryOpts.ResponseFormat = sdktranslator.FormatOpenAIResponse
-	summaryOpts.CompactionHooks = nil
 
 	summaryResp, errSummary := e.Execute(withAntigravityPublicCompaction(ctx, replaySessionKey), auth, summaryReq, summaryOpts)
 	if errSummary != nil {
@@ -954,7 +946,7 @@ func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *clipr
 		return resp, errTools
 	}
 
-	respBytes, errBuild := helps.BuildResponsesCompactionResponseFromSummaryWithHooks(ctx, e.Identifier(), req.Model, baseModel, opts, decision, summaryResp.Payload)
+	respBytes, errBuild := helps.BuildResponsesCompactionResponseFromSummary(baseModel, summaryResp.Payload)
 	if errBuild != nil {
 		errCompaction := statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
 		helps.RecordAPIResponseError(ctx, e.cfg, errCompaction)
@@ -962,7 +954,7 @@ func (e *AntigravityExecutor) executeCompaction(ctx context.Context, auth *clipr
 	}
 	return cliproxyexecutor.Response{
 		Payload: respBytes,
-		Headers: helps.MergeCompactionHeaders(summaryResp.Headers, decision.Headers),
+		Headers: summaryResp.Headers,
 	}, nil
 }
 

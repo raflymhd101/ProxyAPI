@@ -23,11 +23,9 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
-	"github.com/redis/go-redis/v9/maintnotifications"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/kvstore"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginstore"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -39,22 +37,16 @@ const (
 	redisKeyConcurrencyRelease = "concurrency-release"
 	redisKeyRequestLog         = "request-log"
 	redisKeyAppLog             = "app-log"
-	redisKeyPluginStatus       = "plugin-status"
-	redisKeyPluginTasks        = "plugin-tasks"
-	redisKeyPluginSync         = "plugin-sync"
 
 	homeReconnectInterval                     = time.Second
 	homeReconnectFailoverThreshold            = 3
 	homeRedisOperationTimeout                 = 3 * time.Second
 	homeRefreshOperationTimeout               = 35 * time.Second
-	homePluginSyncOperationTimeout            = 2 * time.Minute
 	homeSubscriptionReceiveTimeout            = 3 * time.Second
 	credentialConcurrencyNodeHeartbeatTimeout = 20 * time.Second
 	redisChannelCluster                       = "cluster"
 	clientHeartbeatV1                         = "home-heartbeat/1"
 )
-
-const pluginSyncUnsupportedErrorType = "plugin_sync_unsupported"
 
 // DispatchError classifies whether Home may have processed an auth dispatch request.
 type DispatchError struct {
@@ -99,7 +91,6 @@ var (
 	ErrAuthNotFound                             = errors.New("home auth not found")
 	ErrConfigNotFound                           = errors.New("home config not found")
 	ErrModelsNotFound                           = errors.New("home models not found")
-	ErrPluginSyncUnsupported                    = errors.New("home plugin sync is unsupported")
 	ErrDispatchFenced                           = errors.New("home auth dispatch is fenced")
 	ErrAntigravityAICodeScopeInsufficient       = errors.New("home: antigravity credential missing auth/aicode scope")
 	ErrAntigravityAICodePolicyDenied      error = aicodePolicyDeniedError{}
@@ -150,16 +141,6 @@ type clusterNode struct {
 type clusterNodesEnvelope struct {
 	OK    bool          `json:"ok"`
 	Nodes []clusterNode `json:"nodes"`
-}
-
-type PluginTask struct {
-	ID             uint      `json:"id"`
-	Operation      string    `json:"operation"`
-	PluginID       string    `json:"plugin_id"`
-	TargetNodeType string    `json:"target_node_type,omitempty"`
-	TargetNodeID   string    `json:"target_node_id,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 type KVSetOptions = kvstore.KVSetOptions
@@ -752,19 +733,6 @@ func (c *Client) commandClient() (*redis.Client, error) {
 		return nil, ErrNotConnected
 	}
 	return c.cmd, nil
-}
-
-func (c *Client) pluginSyncCommandOptions() (*redis.Options, error) {
-	if errEnsure := c.ensureClients(); errEnsure != nil {
-		return nil, errEnsure
-	}
-	c.mu.Lock()
-	options := cloneRedisOptions(c.cmdOptions)
-	c.mu.Unlock()
-	if options == nil {
-		return nil, ErrNotConnected
-	}
-	return options, nil
 }
 
 func (c *Client) subscriptionClient() (*redis.Client, error) {
@@ -1788,172 +1756,6 @@ func (c *Client) RPushAppLog(ctx context.Context, payload []byte) error {
 	return cmd.RPush(ctx, redisKeyAppLog, payload).Err()
 }
 
-func (c *Client) RPushPluginStatus(ctx context.Context, payload []byte) error {
-	options, errOptions := c.pluginSyncCommandOptions()
-	if errOptions != nil {
-		return errOptions
-	}
-	if len(payload) == 0 {
-		return nil
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	// Plugin cancellation owns only this command's transport, never dispatch or release connections.
-	baseDialer := options.Dialer
-	if baseDialer == nil {
-		baseDialer = pluginSyncDialer(options)
-	}
-	options.Dialer = func(dialCtx context.Context, network, address string) (net.Conn, error) {
-		conn, errDial := baseDialer(dialCtx, network, address)
-		if errDial != nil {
-			return nil, errDial
-		}
-		return newPluginSyncCancelableConn(ctx, conn), nil
-	}
-	statusClient := redis.NewClient(options)
-	errPush := statusClient.RPush(ctx, redisKeyPluginStatus, payload).Err()
-	errClose := statusClient.Close()
-	if errContext := ctx.Err(); errContext != nil {
-		return errContext
-	}
-	if errClose != nil {
-		return errors.Join(errPush, fmt.Errorf("close plugin status client: %w", errClose))
-	}
-	return errPush
-}
-
-func (c *Client) GetPluginTasks(ctx context.Context) ([]PluginTask, error) {
-	cmd, errClient := c.commandClient()
-	if errClient != nil {
-		return nil, errClient
-	}
-	raw, errGet := cmd.Get(ctx, redisKeyPluginTasks).Bytes()
-	if errors.Is(errGet, redis.Nil) {
-		return nil, nil
-	}
-	if errGet != nil {
-		return nil, errGet
-	}
-	if len(raw) == 0 {
-		return nil, nil
-	}
-	var tasks []PluginTask
-	if errUnmarshal := json.Unmarshal(raw, &tasks); errUnmarshal != nil {
-		return nil, errUnmarshal
-	}
-	return tasks, nil
-}
-
-func (c *Client) GetPluginSync(ctx context.Context, request pluginstore.PluginSyncRequest) (pluginstore.PluginSyncResponse, error) {
-	options, errOptions := c.pluginSyncCommandOptions()
-	if errOptions != nil {
-		return pluginstore.PluginSyncResponse{}, errOptions
-	}
-	payload, errMarshal := json.Marshal(request)
-	if errMarshal != nil {
-		return pluginstore.PluginSyncResponse{}, fmt.Errorf("marshal plugin sync request: %w", errMarshal)
-	}
-	requestCmd := redis.NewStringCmd(ctx, "get", redisKeyPluginSync, string(payload))
-	if errProcess := processPluginSyncCommand(ctx, options, requestCmd); errProcess != nil {
-		if message, ok := pluginSyncUnsupportedMessage(errProcess.Error()); ok {
-			return pluginstore.PluginSyncResponse{}, fmt.Errorf("%w: %s", ErrPluginSyncUnsupported, message)
-		}
-		return pluginstore.PluginSyncResponse{}, errProcess
-	}
-	raw, errBytes := requestCmd.Bytes()
-	if errBytes != nil {
-		return pluginstore.PluginSyncResponse{}, errBytes
-	}
-	defer func() {
-		requestCmd.SetVal("")
-		for index := range raw {
-			raw[index] = 0
-		}
-	}()
-	if len(raw) == 0 {
-		return pluginstore.PluginSyncResponse{}, ErrEmptyResponse
-	}
-	if message, ok := pluginSyncUnsupportedResponse(raw); ok {
-		return pluginstore.PluginSyncResponse{}, fmt.Errorf("%w: %s", ErrPluginSyncUnsupported, message)
-	}
-	var response pluginstore.PluginSyncResponse
-	if errUnmarshal := json.Unmarshal(raw, &response); errUnmarshal != nil {
-		response.Clear()
-		return pluginstore.PluginSyncResponse{}, fmt.Errorf("decode plugin sync response: %w", errUnmarshal)
-	}
-	if errValidate := response.Validate(time.Now().UTC()); errValidate != nil {
-		response.Clear()
-		return pluginstore.PluginSyncResponse{}, errValidate
-	}
-	return response, nil
-}
-
-func processPluginSyncCommand(ctx context.Context, options *redis.Options, command redis.Cmder) error {
-	if options == nil {
-		return ErrNotConnected
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	pluginSyncClient := newPluginSyncCommandClient(ctx, options)
-	if pluginSyncClient == nil {
-		return ErrNotConnected
-	}
-	errProcess := pluginSyncClient.Process(ctx, command)
-	errClose := pluginSyncClient.Close()
-	if errContext := ctx.Err(); errContext != nil {
-		return errContext
-	}
-	if errProcess != nil {
-		return errProcess
-	}
-	if errClose != nil {
-		return fmt.Errorf("close plugin sync command client: %w", errClose)
-	}
-	return nil
-}
-
-func newPluginSyncCommandClient(ctx context.Context, template *redis.Options) *redis.Client {
-	options := cloneRedisOptions(template)
-	if options == nil {
-		return nil
-	}
-	options.MaintNotificationsConfig = &maintnotifications.Config{Mode: maintnotifications.ModeDisabled}
-	baseDialer := options.Dialer
-	if baseDialer == nil {
-		baseDialer = pluginSyncDialer(options)
-	}
-	options.Dialer = func(dialCtx context.Context, network string, address string) (net.Conn, error) {
-		conn, errDial := baseDialer(dialCtx, network, address)
-		if errDial != nil {
-			return nil, errDial
-		}
-		return newPluginSyncCancelableConn(ctx, conn), nil
-	}
-	options.ReadTimeout = homePluginSyncOperationTimeout
-	options.MaxRetries = -1
-	return redis.NewClient(options)
-}
-
-func pluginSyncDialer(options *redis.Options) func(context.Context, string, string) (net.Conn, error) {
-	return func(ctx context.Context, network string, address string) (net.Conn, error) {
-		dialer := &net.Dialer{Timeout: options.DialTimeout, KeepAlive: 5 * time.Minute}
-		conn, errDial := dialer.DialContext(ctx, network, address)
-		if errDial != nil {
-			return nil, errDial
-		}
-		if options.TLSConfig == nil {
-			return conn, nil
-		}
-		tlsConn := tls.Client(conn, options.TLSConfig)
-		if errHandshake := tlsConn.HandshakeContext(ctx); errHandshake != nil {
-			return nil, errors.Join(errHandshake, conn.Close())
-		}
-		return tlsConn, nil
-	}
-}
-
 type pluginSyncCancelableConn struct {
 	net.Conn
 	ctx                 context.Context
@@ -2032,44 +1834,6 @@ func (c *pluginSyncCancelableConn) Close() error {
 		c.closeUnderlying()
 	}
 	return c.Conn.Close()
-}
-
-func pluginSyncUnsupportedResponse(raw []byte) (string, bool) {
-	var response struct {
-		Error struct {
-			Code    string `json:"code"`
-			Type    string `json:"type"`
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if errUnmarshal := json.Unmarshal(raw, &response); errUnmarshal != nil {
-		return "", false
-	}
-	if pluginSyncUnsupportedCode(response.Error.Code) || pluginSyncUnsupportedCode(response.Error.Type) {
-		message := strings.TrimSpace(response.Error.Message)
-		if message == "" {
-			message = pluginSyncUnsupportedErrorType
-		}
-		return message, true
-	}
-	return pluginSyncUnsupportedMessage(response.Error.Message)
-}
-
-func pluginSyncUnsupportedCode(code string) bool {
-	return strings.EqualFold(strings.TrimSpace(code), pluginSyncUnsupportedErrorType)
-}
-
-func pluginSyncUnsupportedMessage(message string) (string, bool) {
-	message = strings.ToLower(strings.TrimSpace(message))
-	message = strings.TrimSpace(strings.TrimPrefix(message, "err "))
-	switch message {
-	case pluginSyncUnsupportedErrorType,
-		"unsupported key",
-		"wrong number of arguments for 'get' command":
-		return message, true
-	default:
-		return "", false
-	}
 }
 
 func (c *Client) SetLifecycleConfig(cfg config.CredentialConcurrencyConfig) error {

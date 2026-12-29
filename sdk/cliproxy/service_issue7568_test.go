@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -364,88 +363,6 @@ func TestIssue7568CodexWrapperPreservesReuse(t *testing.T) {
 	}
 }
 
-// TestIssue7568WrappedCompatUnregisterRemovesOwnership proves plugin handoff
-// removes a wrapped native OpenAI-compat executor by consulting the owned
-// underlying executor, and clears ownership tracking.
-func TestIssue7568WrappedCompatUnregisterRemovesOwnership(t *testing.T) {
-	service := newIssue7568Service(t, &config.Config{})
-	service.executorWrapper = func(provider string, exec coreauth.ProviderExecutor) coreauth.ProviderExecutor {
-		return &issue7568Wrapper{inner: exec}
-	}
-
-	// Register a wrapped native compat executor through the service gate.
-	service.registerExecutor(executor.NewOpenAICompatExecutor("openai-compatibility", service.cfg))
-	if _, ok := service.coreManager.Executor("openai-compatibility"); !ok {
-		t.Fatal("wrapped compat executor missing after registration")
-	}
-	got, _ := service.coreManager.Executor("openai-compatibility")
-	if _, isWrapper := got.(*issue7568Wrapper); !isWrapper {
-		t.Fatalf("compat executor = %T, want *issue7568Wrapper", got)
-	}
-
-	service.unregisterOpenAICompatExecutor("openai-compatibility")
-	if _, ok := service.coreManager.Executor("openai-compatibility"); ok {
-		t.Fatal("wrapped compat executor should have been unregistered")
-	}
-	if _, ok := service.ownedExecutor("openai-compatibility"); ok {
-		t.Fatal("owned compat executor should have been cleared")
-	}
-}
-
-// TestIssue7568WrappedCompatUpgradesToPluginRefresh proves a wrapped native
-// compat executor is still upgraded when a plugin AuthProvider appears: the
-// upgrade decision must consult the owned underlying executor.
-func TestIssue7568WrappedCompatUpgradesToPluginRefresh(t *testing.T) {
-	oldHasAuthProvider := pluginHostHasAuthProvider
-	hasProvider := false
-	pluginHostHasAuthProvider = func(host *pluginhost.Host, provider string) bool {
-		return host != nil && hasProvider
-	}
-	t.Cleanup(func() {
-		pluginHostHasAuthProvider = oldHasAuthProvider
-	})
-
-	service := newIssue7568Service(t, &config.Config{})
-	service.pluginHost = pluginhost.New()
-	service.executorWrapper = func(provider string, exec coreauth.ProviderExecutor) coreauth.ProviderExecutor {
-		return &issue7568Wrapper{inner: exec}
-	}
-	auth := &coreauth.Auth{
-		ID:       "plugin-7568-1",
-		Provider: "plugin-provider",
-		Attributes: map[string]string{
-			"base_url": "https://compat.example.com/v1",
-			"api_key":  "token",
-		},
-	}
-
-	// First registration without plugin provider: native compat, wrapped.
-	service.registerExecutorForAuth(auth, false)
-	first, ok := service.coreManager.Executor("plugin-provider")
-	if !ok {
-		t.Fatal("executor missing after first registration")
-	}
-	if pluginhost.IsPluginRefreshCompatExecutor(first) {
-		t.Fatal("unexpected plugin wrapper before AuthProvider available")
-	}
-
-	// Plugin AuthProvider becomes available; non-forced sync must upgrade.
-	hasProvider = true
-	service.registerExecutorForAuth(auth, false)
-	second, ok := service.coreManager.Executor("plugin-provider")
-	if !ok {
-		t.Fatal("executor missing after upgrade registration")
-	}
-	// Published is embedder wrapper around plugin-refresh wrapper.
-	wrapped, isWrapped := second.(*issue7568Wrapper)
-	if !isWrapped {
-		t.Fatalf("executor = %T, want embedder wrapper around plugin refresh", second)
-	}
-	if !pluginhost.IsPluginRefreshCompatExecutor(wrapped.inner) {
-		t.Fatalf("inner executor = %T, want plugin refresh compat wrapper", wrapped.inner)
-	}
-}
-
 // TestIssue7568UnregisterInvalidatesOwnedCache proves an externally removed
 // executor is recreated on the next non-forced sync: a stale cache must not
 // cause the reuse check to skip registration.
@@ -471,30 +388,6 @@ func TestIssue7568UnregisterInvalidatesOwnedCache(t *testing.T) {
 	}
 	if _, isWrapper := got.(*issue7568Wrapper); !isWrapper {
 		t.Fatalf("recreated executor = %T, want wrapper", got)
-	}
-}
-
-// TestIssue7568ExternalReplacementDoesNotInheritOwnership proves an
-// externally registered independent executor is not removed by compat
-// unregistration based on stale service ownership.
-func TestIssue7568ExternalReplacementDoesNotInheritOwnership(t *testing.T) {
-	service := newIssue7568Service(t, &config.Config{})
-	service.executorWrapper = func(provider string, exec coreauth.ProviderExecutor) coreauth.ProviderExecutor {
-		return &issue7568Wrapper{inner: exec}
-	}
-
-	service.registerExecutor(executor.NewOpenAICompatExecutor("openai-compatibility", service.cfg))
-	// External replacement with an independent executor type.
-	external := &stubProviderExecutor7499{provider: "openai-compatibility"}
-	service.coreManager.RegisterExecutor(external)
-
-	service.unregisterOpenAICompatExecutor("openai-compatibility")
-	got, ok := service.coreManager.Executor("openai-compatibility")
-	if !ok {
-		t.Fatal("external replacement was removed by stale ownership")
-	}
-	if got != external {
-		t.Fatalf("executor = %#v, want external replacement %#v", got, external)
 	}
 }
 

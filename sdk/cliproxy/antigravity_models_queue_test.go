@@ -10,63 +10,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
-	"time"
 
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
 )
-
-func TestAntigravityRefreshSkipsPluginOwnedModels(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		resetAntigravityCapabilityCache()
-		defer resetAntigravityCapabilityCache()
-		svc := &Service{cfg: &config.Config{}, coreManager: coreauth.NewManager(nil, nil, nil), pluginHost: pluginhost.New()}
-		auth, errRegister := svc.coreManager.Register(t.Context(), antigravityTestAuth("plugin-owned-refresh", "https://unused.invalid"))
-		if errRegister != nil {
-			t.Fatal(errRegister)
-		}
-		reg := GlobalModelRegistry()
-		defer reg.UnregisterClient(auth.ID)
-		reg.RegisterClient(auth.ID, "antigravity", []*ModelInfo{{ID: "plugin-model"}})
-		var owned atomic.Bool
-		owned.Store(true)
-		var lookups atomic.Int32
-		oldOwnership := pluginHostHasAuthModelProvider
-		pluginHostHasAuthModelProvider = func(host *pluginhost.Host, provider string) bool {
-			lookups.Add(1)
-			return host == svc.pluginHost && provider == "antigravity" && owned.Load()
-		}
-		defer func() { pluginHostHasAuthModelProvider = oldOwnership }()
-		var calls atomic.Int32
-		transport := http.DefaultTransport
-		http.DefaultTransport = antigravityReviewTransport(func(req *http.Request) (*http.Response, error) {
-			calls.Add(1)
-			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"models":{"gemini-3.1-flash-lite":{}}}`)), Request: req}, nil
-		})
-		defer func() { http.DefaultTransport = transport }()
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan struct{})
-		go func() { defer close(done); svc.runAntigravityModelRefresh(ctx) }()
-		svc.asyncProbeAntigravityCapabilities(ctx, auth, "antigravity")
-		time.Sleep(10 * time.Minute) // Synthetic time: exercise multiple native scans.
-		synctest.Wait()
-		cancel()
-		<-done
-		svc.WaitAntigravityProbes()
-		synctest.Wait()
-		if lookups.Load() == 0 || calls.Load() != 0 || !reg.ClientSupportsModel(auth.ID, "plugin-model") {
-			t.Fatal("native refresh ignored plugin model ownership")
-		}
-		// Plugin removal must immediately make native discovery eligible again.
-		owned.Store(false)
-		svc.completeModelRegistrationForAuth(t.Context(), auth)
-		svc.WaitAntigravityProbes()
-		if calls.Load() != 1 || !reg.ClientSupportsModel(auth.ID, "gemini-3.1-flash-lite") {
-			t.Fatal("removed plugin continued to suppress native discovery")
-		}
-	})
-}
 
 func TestAntigravityRegistrationCoalescesLatestPublication(t *testing.T) {
 	for _, name := range []string{"publish-latest", "concurrent-registration", "external-unregister"} {

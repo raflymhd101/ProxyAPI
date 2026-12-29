@@ -1,8 +1,6 @@
 package synthesizer
 
 import (
-	"context"
-	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -10,7 +8,6 @@ import (
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
 func mustSynthesizeAuthFile(t *testing.T, ctx *SynthesisContext, fullPath string, raw string) []*coreauth.Auth {
@@ -66,91 +63,6 @@ func TestExtractExcludedModelsFromMetadata(t *testing.T) {
 		// Valid string entries are still returned for lenient readers.
 		if !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("ExtractExcludedModelsFromMetadata(%#v) = %#v, want %#v", tc.value, got, tc.want)
-		}
-	}
-}
-
-func TestSynthesizeAuthFileKeepsCredentialWithInvalidExcludedModels(t *testing.T) {
-	authDir := t.TempDir()
-	ctx := &SynthesisContext{Config: &config.Config{}, AuthDir: authDir, Now: time.Date(2026, time.October, 10, 12, 0, 0, 0, time.UTC)}
-	badPath := filepath.Join(authDir, "bad.json")
-
-	// Existing credentials must keep loading; only the invalid rules are ignored.
-	for _, tc := range []struct {
-		raw  string
-		want string
-	}{
-		{raw: `{"type":"claude","email":"bad@example.test","excluded_models":123}`},
-		{raw: `{"type":"claude","email":"bad@example.test","excluded_models":{"x":1}}`},
-		{raw: `{"type":"claude","email":"bad@example.test","excluded_models":[null]}`},
-		{raw: `{"type":"claude","email":"bad@example.test","excluded_models":["Model-A",null,1]}`, want: "model-a"},
-	} {
-		auths := mustSynthesizeAuthFile(t, ctx, badPath, tc.raw)
-		if len(auths) != 1 {
-			t.Fatalf("%s: len(auths) = %d, want 1", tc.raw, len(auths))
-		}
-		if got := auths[0].Attributes["excluded_models"]; got != tc.want {
-			t.Fatalf("%s: excluded_models = %q, want %q", tc.raw, got, tc.want)
-		}
-	}
-
-	pluginCtx := *ctx
-	pluginCtx.PluginAuthParser = multiAuthParserFunc(func(context.Context, pluginapi.AuthParseRequest) ([]*coreauth.Auth, bool, error) {
-		return []*coreauth.Auth{{ID: "plugin.json", Provider: "acme"}}, true, nil
-	})
-	pluginAuths := mustSynthesizeAuthFile(t, &pluginCtx, filepath.Join(authDir, "plugin.json"), `{"type":"acme","excluded_models":["a",false]}`)
-	if len(pluginAuths) != 1 || pluginAuths[0].Attributes["excluded_models"] != "a" {
-		t.Fatalf("plugin auths = %+v, want one auth keeping the valid rule", pluginAuths)
-	}
-
-	// A directory scan keeps both credentials.
-	if errWrite := os.WriteFile(badPath, []byte(`{"type":"claude","email":"bad@example.test","excluded_models":123}`), 0o600); errWrite != nil {
-		t.Fatalf("write bad auth file: %v", errWrite)
-	}
-	if errWrite := os.WriteFile(filepath.Join(authDir, "good.json"), []byte(`{"type":"claude","email":"good@example.test"}`), 0o600); errWrite != nil {
-		t.Fatalf("write good auth file: %v", errWrite)
-	}
-	scanned, errScan := NewFileSynthesizer().Synthesize(ctx)
-	if errScan != nil || len(scanned) != 2 {
-		t.Fatalf("FileSynthesizer.Synthesize() = (%v, %v), want bad.json and good.json", scanned, errScan)
-	}
-
-	auths := mustSynthesizeAuthFile(t, ctx, filepath.Join(authDir, "legacy.json"), `{"type":"claude","email":"legacy@example.test","excluded_models":"Model-A,model-b"}`)
-	if len(auths) != 1 || auths[0].Attributes["excluded_models"] != "model-a,model-b" {
-		t.Fatalf("legacy string auths = %+v, want comma string split into two rules", auths)
-	}
-}
-
-func TestSynthesizeAuthFileKeepsPluginExcludedModelsWithoutFileRules(t *testing.T) {
-	authDir := t.TempDir()
-	ctx := &SynthesisContext{
-		Config:  &config.Config{},
-		AuthDir: authDir,
-		Now:     time.Date(2026, time.October, 10, 12, 0, 0, 0, time.UTC),
-		PluginAuthParser: multiAuthParserFunc(func(context.Context, pluginapi.AuthParseRequest) ([]*coreauth.Auth, bool, error) {
-			return []*coreauth.Auth{{ID: "plugin.json", Provider: "acme", Attributes: map[string]string{
-				"excluded_models": "plugin-model", "excluded_models_hash": "plugin-hash",
-			}}}, true, nil
-		}),
-	}
-	path := filepath.Join(authDir, "plugin.json")
-
-	for _, tc := range []struct {
-		raw      string
-		wantRule string
-	}{
-		// Without file rules, the plugin-provided attributes stay as returned by the parser.
-		{raw: `{"type":"acme"}`, wantRule: "plugin-model"},
-		{raw: `{"type":"acme","excluded_models":[]}`, wantRule: "plugin-model"},
-		// File rules replace the plugin-provided list.
-		{raw: `{"type":"acme","excluded_models":["File-Model"]}`, wantRule: "file-model"},
-	} {
-		auths := mustSynthesizeAuthFile(t, ctx, path, tc.raw)
-		if len(auths) != 1 {
-			t.Fatalf("%s: len(auths) = %d, want 1", tc.raw, len(auths))
-		}
-		if got := auths[0].Attributes["excluded_models"]; got != tc.wantRule {
-			t.Fatalf("%s: excluded_models = %q, want %q", tc.raw, got, tc.wantRule)
 		}
 	}
 }

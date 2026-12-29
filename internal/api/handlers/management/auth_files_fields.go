@@ -689,11 +689,10 @@ func (h *Handler) saveTokenRecord(ctx context.Context, record *coreauth.Auth) (s
 				authDir = cfg.AuthDir
 			}
 			auths, errSynthesize := synthesizer.SynthesizeAuthFile(&synthesizer.SynthesisContext{
-				Config:           cfg,
-				AuthDir:          authDir,
-				Now:              time.Now(),
-				IDGenerator:      synthesizer.NewStableIDGenerator(),
-				PluginAuthParser: h.pluginHostSnapshot(),
+				Config:      cfg,
+				AuthDir:     authDir,
+				Now:         time.Now(),
+				IDGenerator: synthesizer.NewStableIDGenerator(),
 			}, savedPath, data)
 			if errSynthesize != nil {
 				return savedPath, fmt.Errorf("synthesize persisted auth failed: %w", errSynthesize)

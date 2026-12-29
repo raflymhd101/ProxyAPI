@@ -12,7 +12,7 @@ func TestHomeOverlayKeepsLocalServerID(t *testing.T) {
 	const suppliedID = "8237fe4a-1419-4a20-8b39-77dbc44168cc"
 	s := &Service{cfg: &config.Config{ServerID: localID}}
 	s.cfg.Home.Enabled = true
-	client, _ := newHomePluginTaskTestClient(t, nil, 0)
+	client := newHomeTestClient(t)
 	for _, payload := range []string{
 		"server: {port: 8317}\nrequest-retry: 3\n",
 		"server: {port: 8317, server-id: " + suppliedID + "}\nrequest-retry: 3\n",

@@ -10,7 +10,6 @@ import (
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 )
 
 func TestFindAllAntigravityCreditsCandidateAuths_EnforcesModelStateGuards_Issue8182(t *testing.T) {
@@ -323,118 +322,5 @@ func TestFindAllAntigravityCreditsCandidateAuths_Capacity503DoesNotMaskPrior404C
 	}
 	if len(restoredCandidates) != 0 {
 		t.Fatalf("got %d credits candidate(s) after restart restore of 404+503, want 0", len(restoredCandidates))
-	}
-}
-
-func TestFindAllAntigravityCreditsCandidateAuths_SwitchedVariantNotRejectedBySourceModelCooldown_Issue8182(t *testing.T) {
-	const group = "claude-issue8182-group"
-	const high, low = group + "-high", group + "-low"
-	const quotaErrMsg = `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Quota exhausted","details":[{"reason":"QUOTA_EXHAUSTED"}]}}`
-	future := time.Now().Add(30 * time.Minute)
-
-	cases := []struct {
-		name     string
-		observed string
-		opts     cliproxyexecutor.Options
-		want     int
-	}{
-		{
-			name:     "observed_switched_variant",
-			observed: low,
-			opts:     cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude},
-			want:     1,
-		},
-		{
-			name: "inferred_switched_variant_from_payload",
-			opts: cliproxyexecutor.Options{
-				SourceFormat:    sdktranslator.FormatClaude,
-				OriginalRequest: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},"messages":[{"role":"user","content":"hi"}]}`),
-			},
-			want: 1,
-		},
-		{
-			name: "uncertain_grouped_model_without_payload",
-			opts: cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatClaude},
-			want: 1,
-		},
-		{
-			name: "uncertain_grouped_model_with_interceptor",
-			opts: cliproxyexecutor.Options{
-				SourceFormat:    sdktranslator.FormatClaude,
-				OriginalRequest: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"},"messages":[{"role":"user","content":"hi"}]}`),
-				RequestAfterAuthInterceptor: func(_ context.Context, _ cliproxyexecutor.RequestAfterAuthInterceptRequest) cliproxyexecutor.RequestAfterAuthInterceptResponse {
-					return cliproxyexecutor.RequestAfterAuthInterceptResponse{}
-				},
-			},
-			want: 1,
-		},
-		{
-			name: "confirmed_direct_high_rejected",
-			opts: cliproxyexecutor.Options{
-				SourceFormat:    sdktranslator.FormatClaude,
-				OriginalRequest: []byte(`{"thinking":{"type":"adaptive"},"output_config":{"effort":"high"},"messages":[{"role":"user","content":"hi"}]}`),
-			},
-			want: 0,
-		},
-	}
-
-	reg := registry.GetGlobalRegistry()
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			authID := "ag-issue8182-variant-" + tc.name
-			reg.RegisterClient(authID, "antigravity", []*registry.ModelInfo{{ID: high}, {ID: low}})
-			t.Cleanup(func() {
-				reg.UnregisterClient(authID)
-				SetAntigravityCreditsHint(authID, AntigravityCreditsHint{})
-			})
-
-			m := NewManager(nil, nil, nil)
-			m.SetConfig(&internalconfig.Config{
-				QuotaExceeded: internalconfig.QuotaExceeded{AntigravityCredits: true},
-			})
-			m.RegisterExecutor(schedulerTestExecutor{provider: "antigravity"})
-
-			registered, errReg := m.Register(context.Background(), &Auth{
-				ID:       authID,
-				Provider: "antigravity",
-				Status:   StatusActive,
-				ModelStates: map[string]*ModelState{
-					high: {
-						Status:                   StatusError,
-						Unavailable:              true,
-						NextRetryAfter:           future,
-						nonQuotaCooldownUntil:    future,
-						nonCapacityCooldownUntil: future,
-						LastError:                &Error{HTTPStatus: http.StatusForbidden, Message: "forbidden"},
-					},
-					low: {
-						Status:         StatusError,
-						Unavailable:    true,
-						NextRetryAfter: future,
-						Quota:          QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: future},
-						LastError:      &Error{HTTPStatus: http.StatusTooManyRequests, Message: quotaErrMsg},
-					},
-				},
-			})
-			if errReg != nil {
-				t.Fatalf("Register() error = %v", errReg)
-			}
-			if !m.StoreAntigravityModelCatalog(context.Background(), registered, map[string]string{high: "HIGH", low: "LOW"}, map[string]map[string]int{group: {"low": 50000, "high": 60000}}, nil) {
-				t.Fatal("failed to publish catalog")
-			}
-
-			ctx := withAntigravityAttemptedModels(context.Background())
-			if tc.observed != "" {
-				recordAntigravityAttemptedModel(ctx, registered.ID, tc.observed)
-			}
-
-			candidates, errCandidates := m.findAllAntigravityCreditsCandidateAuths(ctx, high, tc.opts)
-			if errCandidates != nil {
-				t.Fatalf("findAllAntigravityCreditsCandidateAuths() error = %v", errCandidates)
-			}
-			if len(candidates) != tc.want {
-				t.Fatalf("got %d credits candidate(s) for %s, want %d", len(candidates), tc.name, tc.want)
-			}
-		})
 	}
 }

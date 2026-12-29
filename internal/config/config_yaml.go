@@ -89,7 +89,6 @@ func renderConfigSave(data []byte, persistCfg *Config, migrating bool) ([]byte, 
 	pruneMappingToGeneratedKeys(original.Content[0], generated.Content[0], "antigravity", "sensitive-patterns-replace")
 	pruneMappingToGeneratedKeys(original.Content[0], generated.Content[0], "devin", "sensitive-words-replace")
 	pruneMappingToGeneratedKeys(original.Content[0], generated.Content[0], "devin", "sensitive-patterns-replace")
-	replacePluginConfigsSubtree(original.Content[0], generated.Content[0])
 	if persistCfg != nil && persistCfg.Claude.OAuthIncludeCreateAPIKey == nil {
 		deleteYAMLPath(original.Content[0], "claude.oauth-include-create-api-key")
 	}
@@ -266,9 +265,6 @@ func mergeMappingPreserve(dst, src *yaml.Node, path ...[]string) {
 		sv := src.Content[i+1]
 		idx := findMapKeyIndex(dst, sk.Value)
 		childPath := appendPath(currentPath, sk.Value)
-		if isPluginConfigsPath(childPath) {
-			continue
-		}
 		if idx >= 0 {
 			// Merge into existing value node (always update, even to zero values)
 			dv := dst.Content[idx+1]
@@ -490,7 +486,7 @@ func isPreservedPointerBoolPath(path []string) bool {
 }
 
 func isKnownDefaultValue(path []string, node *yaml.Node) bool {
-	if isPluginConfigsSubtreePath(path) || isSensitiveWordsReplaceEntryPath(path) || isSensitivePatternsReplaceEntryPath(path) || isPayloadReplacementsPath(path) {
+	if isSensitiveWordsReplaceEntryPath(path) || isSensitivePatternsReplaceEntryPath(path) || isPayloadReplacementsPath(path) {
 		return false
 	}
 	if len(path) > 0 && path[len(path)-1] == "sensitive-words-replace" && node != nil && node.Kind == yaml.MappingNode && len(node.Content) > 0 {
@@ -591,7 +587,7 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 // pruneKnownDefaultsInNewNode removes default-valued descendants from a new node
 // before it is appended into the destination YAML tree.
 func pruneKnownDefaultsInNewNode(path []string, node *yaml.Node) {
-	if node == nil || isPluginConfigsSubtreePath(path) || isSensitiveWordsReplaceEntryPath(path) || isSensitivePatternsReplaceEntryPath(path) || isPayloadReplacementsPath(path) {
+	if node == nil || isSensitiveWordsReplaceEntryPath(path) || isSensitivePatternsReplaceEntryPath(path) || isPayloadReplacementsPath(path) {
 		return
 	}
 	if len(path) > 0 && (path[len(path)-1] == "sensitive-words-replace" || path[len(path)-1] == "sensitive-patterns-replace") {
@@ -1098,83 +1094,4 @@ func removeLegacyAuthBlock(root *yaml.Node) {
 		return
 	}
 	removeMapKey(root, "auth")
-}
-
-func isPluginConfigsPath(path []string) bool {
-	return len(path) == 2 && path[0] == "plugins" && path[1] == "configs"
-}
-
-func isPluginConfigsSubtreePath(path []string) bool {
-	return len(path) >= 2 && path[0] == "plugins" && path[1] == "configs"
-}
-
-func replacePluginConfigsSubtree(dstRoot, srcRoot *yaml.Node) {
-	if dstRoot == nil || srcRoot == nil || dstRoot.Kind != yaml.MappingNode || srcRoot.Kind != yaml.MappingNode {
-		return
-	}
-
-	srcPluginsIdx := findMapKeyIndex(srcRoot, "plugins")
-	var srcConfigs *yaml.Node
-	if srcPluginsIdx >= 0 && srcPluginsIdx+1 < len(srcRoot.Content) {
-		srcPlugins := srcRoot.Content[srcPluginsIdx+1]
-		if srcPlugins != nil && srcPlugins.Kind == yaml.MappingNode {
-			srcConfigsIdx := findMapKeyIndex(srcPlugins, "configs")
-			if srcConfigsIdx >= 0 && srcConfigsIdx+1 < len(srcPlugins.Content) {
-				srcConfigs = srcPlugins.Content[srcConfigsIdx+1]
-			}
-		}
-	}
-
-	dstPluginsIdx := findMapKeyIndex(dstRoot, "plugins")
-	if srcConfigs == nil || srcConfigs.Kind != yaml.MappingNode || len(srcConfigs.Content) == 0 {
-		if dstPluginsIdx >= 0 && dstPluginsIdx+1 < len(dstRoot.Content) {
-			dstPlugins := dstRoot.Content[dstPluginsIdx+1]
-			if dstPlugins != nil && dstPlugins.Kind == yaml.MappingNode {
-				removeMapKey(dstPlugins, "configs")
-			}
-		}
-		return
-	}
-
-	copiedConfigs := deepCopyNode(srcConfigs)
-	if dstPluginsIdx < 0 {
-		dstPlugins := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-		dstPlugins.Content = append(dstPlugins.Content,
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "configs"},
-			copiedConfigs,
-		)
-		dstRoot.Content = append(dstRoot.Content,
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "plugins"},
-			dstPlugins,
-		)
-		return
-	}
-
-	if dstPluginsIdx+1 >= len(dstRoot.Content) {
-		return
-	}
-	dstPlugins := dstRoot.Content[dstPluginsIdx+1]
-	if dstPlugins == nil || dstPlugins.Kind != yaml.MappingNode {
-		return
-	}
-	dstConfigsIdx := findMapKeyIndex(dstPlugins, "configs")
-	if dstConfigsIdx >= 0 && dstConfigsIdx+1 < len(dstPlugins.Content) {
-		if dstPlugins.Content[dstConfigsIdx+1] != nil {
-			if copiedConfigs.HeadComment == "" {
-				copiedConfigs.HeadComment = dstPlugins.Content[dstConfigsIdx+1].HeadComment
-			}
-			if copiedConfigs.LineComment == "" {
-				copiedConfigs.LineComment = dstPlugins.Content[dstConfigsIdx+1].LineComment
-			}
-			if copiedConfigs.FootComment == "" {
-				copiedConfigs.FootComment = dstPlugins.Content[dstConfigsIdx+1].FootComment
-			}
-		}
-		dstPlugins.Content[dstConfigsIdx+1] = copiedConfigs
-	} else {
-		dstPlugins.Content = append(dstPlugins.Content,
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "configs"},
-			copiedConfigs,
-		)
-	}
 }

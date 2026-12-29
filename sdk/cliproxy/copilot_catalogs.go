@@ -206,7 +206,7 @@ func (r *copilotCatalogRefresher) reconcile(ctx context.Context, now time.Time) 
 
 func (r *copilotCatalogRefresher) reconcileID(ctx context.Context, id string, now time.Time) {
 	auth, found := r.service.coreManager.GetByID(id)
-	if !found || auth.Provider != copilot.Provider || r.service.copilotPluginExecutes() {
+	if !found || auth.Provider != copilot.Provider {
 		delete(r.states, id)
 		r.cancelJob(id)
 		return

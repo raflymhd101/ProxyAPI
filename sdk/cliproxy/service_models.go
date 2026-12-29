@@ -10,7 +10,6 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/modelconfig"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
 	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	modelmetadata "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/modelcatalog/metadata"
@@ -86,9 +85,6 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 	}
 	if !sdkAuth.OAuthProviderEnabled(cfg, provider) {
 		return s.unregisterModelsForAuthFenced(a, fence)
-	}
-	if handled, published := s.tryRegisterPluginModelsForAuthWithConfigFenced(ctx, cfg, a, fence, provider, authKind, excluded); handled {
-		return published
 	}
 	if ctx.Err() != nil {
 		return true
@@ -269,15 +265,9 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 					providerKey = "openai-compatibility"
 				}
 				if len(ms) > 0 {
-					ms = s.appendPluginModels(providerKey, ms, nil)
 					published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, publication.ApplyModelPrefixes(ms, a.Prefix, cfg.ForceModelPrefix))
 				} else {
-					ms = s.appendPluginModels(providerKey, nil, nil)
-					if len(ms) > 0 {
-						published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, publication.ApplyModelPrefixes(ms, a.Prefix, cfg.ForceModelPrefix))
-					} else {
-						published = s.unregisterModelsForAuthFenced(a, fence)
-					}
+					published = s.unregisterModelsForAuthFenced(a, fence)
 				}
 				return true
 			}
@@ -298,15 +288,9 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 					}
 					ms := cached.models
 					if len(ms) > 0 {
-						ms = s.appendPluginModels(providerKey, ms, nil)
 						published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, publication.ApplyModelPrefixes(ms, a.Prefix, cfg.ForceModelPrefix))
 					} else {
-						ms = s.appendPluginModels(providerKey, nil, nil)
-						if len(ms) > 0 {
-							published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, publication.ApplyModelPrefixes(ms, a.Prefix, cfg.ForceModelPrefix))
-						} else {
-							published = s.unregisterModelsForAuthFenced(a, fence)
-						}
+						published = s.unregisterModelsForAuthFenced(a, fence)
 					}
 					return published
 				}
@@ -317,13 +301,8 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 				}
 			}
 			if isCompatAuth {
-				models = s.appendPluginModels(providerKey, nil, nil)
-				if len(models) > 0 {
-					published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, publication.ApplyModelPrefixes(models, a.Prefix, cfg.ForceModelPrefix))
-				} else {
-					// No matching provider found or models removed entirely; drop any prior registration.
-					published = s.unregisterModelsForAuthFenced(a, fence)
-				}
+				// No matching provider found or models removed entirely; drop any prior registration.
+				published = s.unregisterModelsForAuthFenced(a, fence)
 				return published
 			}
 		}
@@ -335,18 +314,11 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 	if key == "" {
 		key = strings.ToLower(strings.TrimSpace(a.Provider))
 	}
-	staticModels := s.pluginModelsForProvider(key)
-	if provider == "copilot" {
-		// Copilot plugin routes share the account catalog's namespace and OAuth aliases.
-		models = appendDistinctModels(models, s.copilotPublicPluginModels(a, staticModels))
-		staticModels = nil
-	}
 	models = publication.ApplyExcludedModels(models, excluded)
 	models = applyOAuthModelAliasForAuth(cfg, provider, authKind, a.Attributes, models)
 	if ctx.Err() != nil {
 		return true
 	}
-	models = appendDistinctModels(models, publication.ApplyExcludedModels(staticModels, excluded))
 	if len(models) > 0 {
 		models = applyOAuthSettingsForAuth(cfg, provider, authKind, models)
 		published = s.registerResolvedModelsForAuthFenced(a, fence, key, publication.ApplyModelPrefixes(models, a.Prefix, cfg != nil && cfg.ForceModelPrefix))
@@ -550,43 +522,6 @@ func setCopilotModelDisplayName(model *ModelInfo, nativeID string) {
 	}
 	const suffix = " (Copilot)"
 	model.DisplayName = strings.TrimSuffix(displayName, suffix) + suffix
-}
-
-func (s *Service) copilotPluginExecutes() bool {
-	if s.pluginHost == nil || s.coreManager == nil {
-		return false
-	}
-	exec, _ := s.coreManager.Executor("copilot")
-	return s.pluginHost.OwnsExecutor(exec)
-}
-
-func (s *Service) copilotPublicPluginModels(auth *coreauth.Auth, models []*ModelInfo) []*ModelInfo {
-	if len(models) == 0 {
-		return nil
-	}
-	var out []*ModelInfo
-	catalog := auth.ActiveCopilotCatalog(time.Now())
-	pluginExecutes := s.copilotPluginExecutes()
-	for _, model := range models {
-		if model == nil {
-			continue
-		}
-		// Plugins can declare either a native ID or an already qualified route.
-		// Keep exact route suffixes public, but use the base as the native ID.
-		routeID := strings.TrimPrefix(strings.TrimSpace(model.ID), "copilot/")
-		nativeID := strings.TrimSpace(thinking.ParseSuffix(routeID).ModelName)
-		if nativeID == "" || nativeID == "auto" || copilot.ModelTier(copilot.ModelPrefix+nativeID) != "" {
-			continue
-		}
-		if route, available := catalog.Route(nativeID); pluginExecutes || available {
-			clone := *model
-			clone.SupportsDecisions = available && route.Info.SupportsDecisions
-			setCopilotModelDisplayName(&clone, nativeID)
-			applyModelNamespace(&clone, "copilot", nativeID, routeID)
-			out = append(out, &clone)
-		}
-	}
-	return out
 }
 
 type modelEntry interface {

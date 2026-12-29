@@ -18,7 +18,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	internalregistry "github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -582,7 +581,6 @@ func TestRuntimeAuthSyncHook_DoesNotBlockOnUnrelatedAntigravityProbes(t *testing
 	service := &Service{
 		cfg:         &config.Config{},
 		coreManager: manager,
-		pluginHost:  pluginhost.New(),
 	}
 	service.antigravityProbeWg.Add(1)
 	done := make(chan error, 1)
@@ -646,7 +644,6 @@ func TestHandleAuthUpdates_DeleteDoesNotBlockOnUnrelatedAntigravityProbes(t *tes
 	service := &Service{
 		cfg:         &config.Config{},
 		coreManager: manager,
-		pluginHost:  pluginhost.New(),
 	}
 	service.registerModelsForAuth(context.Background(), auth)
 	if len(reg.GetModelsForClient(authID)) == 0 {
@@ -695,7 +692,6 @@ func TestHandleAuthUpdates_PluginVirtualModifyDoesNotBlockOnUnrelatedAntigravity
 	service := &Service{
 		cfg:         &config.Config{},
 		coreManager: manager,
-		pluginHost:  pluginhost.New(),
 	}
 
 	runAuthUpdateWithoutProbeWait(t, service, func() {

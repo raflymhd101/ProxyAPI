@@ -13,12 +13,10 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
-	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
 	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
-	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -88,7 +86,6 @@ func (s *Service) Run(ctx context.Context) error {
 	s.applyRetryConfig(cfg)
 	s.configureCooldownStateStore(cfg)
 
-	s.registerPluginAuthParser()
 	if s.coreManager != nil && !homeEnabled {
 		if errLoad := s.coreManager.Load(ctx); errLoad != nil {
 			log.Warnf("failed to load auth store: %v", errLoad)
@@ -140,10 +137,9 @@ func (s *Service) Run(ctx context.Context) error {
 
 	// handlers no longer depend on legacy clients; pass nil slice initially
 	s.server = api.NewServer(cfg, s.coreManager, s.accessManager, s.configPath, s.serverOptions...)
-	s.syncPluginRuntimeConfig(ctx)
 	if homeEnabled {
 		s.configRuntimeMu.Lock()
-		s.syncPluginModelRuntime(ctx)
+		s.refreshAuthRuntime(ctx)
 		s.configRuntimeMu.Unlock()
 	}
 
@@ -196,7 +192,6 @@ func (s *Service) Run(ctx context.Context) error {
 	s.configRuntimeMu.Lock()
 	currentCfg := s.currentConfig()
 	s.applyPprofConfig(currentCfg)
-	s.applyDiscoveryConfig(currentCfg)
 	s.configRuntimeMu.Unlock()
 
 	if s.hooks.OnAfterStart != nil {
@@ -221,7 +216,6 @@ func (s *Service) Run(ctx context.Context) error {
 			watcherWrapper.SetAuthUpdateQueue(s.authUpdates)
 		}
 		watcherWrapper.SetConfig(s.currentConfig())
-		s.registerPluginAuthParser()
 
 		watcherCtx, watcherCancel := context.WithCancel(context.Background())
 		s.cfgMu.Lock()
@@ -232,7 +226,7 @@ func (s *Service) Run(ctx context.Context) error {
 		}
 		log.Info("file watcher started for config and auth directory changes")
 		s.configRuntimeMu.Lock()
-		s.syncPluginModelRuntime(ctx)
+		s.refreshAuthRuntime(ctx)
 		s.configRuntimeMu.Unlock()
 	}
 
@@ -384,13 +378,6 @@ func (s *Service) Shutdown(ctx context.Context) error {
 			}
 		}
 
-		if errShutdownDiscovery := s.shutdownDiscovery(); errShutdownDiscovery != nil {
-			log.Errorf("failed to stop discovery advertiser: %v", errShutdownDiscovery)
-			if shutdownErr == nil {
-				shutdownErr = errShutdownDiscovery
-			}
-		}
-
 		// no legacy clients to persist
 
 		if s.server != nil {
@@ -402,39 +389,7 @@ func (s *Service) Shutdown(ctx context.Context) error {
 			}
 		}
 
-		usageDrained := s.stopAndDrainUsage(ctx)
-
-		if s.pluginHost != nil {
-			sdktranslator.SetPluginHooks(nil)
-			sdkAuth.RegisterPluginAuthParser(nil)
-			if watcher := s.currentWatcher(); watcher != nil {
-				watcher.SetPluginAuthParser(nil)
-			}
-			if usageDrained {
-				s.pluginHost.ApplyConfig(ctx, &config.Config{})
-				s.pluginHost.RegisterModels(ctx, registry.GetGlobalRegistry())
-				s.registerAvailableExecutors(ctx, executorRegistrationOptions{
-					includePlugins: true,
-				})
-				s.pluginHost.RegisterFrontendAuthProviders()
-				s.pluginHost.ShutdownAllContext(ctx)
-			} else {
-				// Usage drain exhausted its budget while a consumer call or replay was
-				// still active. Detach plugins immediately so Shutdown does not wait
-				// indefinitely on the same stuck call under an unbounded caller ctx.
-				detachCtx, cancelDetach := context.WithCancel(ctx)
-				cancelDetach()
-				s.pluginHost.ShutdownAllContext(detachCtx)
-				s.pluginHost.RegisterModels(ctx, registry.GetGlobalRegistry())
-				s.registerAvailableExecutors(ctx, executorRegistrationOptions{
-					includePlugins: true,
-				})
-				s.pluginHost.RegisterFrontendAuthProviders()
-			}
-			if s.accessManager != nil {
-				s.accessManager.SetProviders(sdkaccess.RegisteredProviders())
-			}
-		}
+		s.stopAndDrainUsage(ctx)
 
 		if errShutdownKV := s.shutdownKVStore(); errShutdownKV != nil {
 			log.Errorf("failed to stop local kv store: %v", errShutdownKV)
@@ -469,9 +424,7 @@ func (s *Service) stopAndDrainUsage(ctx context.Context) bool {
 
 	select {
 	case <-done:
-		if s == nil || s.pluginHost == nil || !s.pluginHost.HasPendingUsage() {
-			return true
-		}
+		return true
 	default:
 	}
 
@@ -489,12 +442,6 @@ func (s *Service) stopAndDrainUsage(ctx context.Context) bool {
 		return false
 	}
 
-	if s != nil && s.pluginHost != nil {
-		if !s.pluginHost.DrainUsageContext(drainCtx) {
-			log.Warnf("plugin usage replay drain did not complete before shutdown deadline: %v", drainCtx.Err())
-			return false
-		}
-	}
 	return true
 }
 

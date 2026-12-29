@@ -2932,9 +2932,7 @@ func (s *Service) antigravityModelsAndCandidatesForHintsWithConfig(auth *coreaut
 		Aliases:        aliases,
 		GroupWebSearch: hints.thinkingGroupWebSearch,
 	})
-	candidates = appendDistinctModels(candidates, s.pluginModelsForProvider("antigravity"))
 	candidates = applyOAuthSettingsForAuth(cfg, "antigravity", auth.AuthKind(), candidates)
-	models = s.appendPluginModels("antigravity", models, excluded)
 	models = applyOAuthSettingsForAuth(cfg, "antigravity", auth.AuthKind(), models)
 	return publication.ApplyModelPrefixes(models, auth.Prefix, cfg.ForceModelPrefix), candidates
 }

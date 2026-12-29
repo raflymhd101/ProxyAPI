@@ -8,12 +8,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	proxyconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
-	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
-	coresession "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/session"
 	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
@@ -42,98 +39,6 @@ func (s *capturePluginScheduler) snapshot() []pluginapi.SchedulerPickRequest {
 	out := make([]pluginapi.SchedulerPickRequest, len(s.requests))
 	copy(out, s.requests)
 	return out
-}
-
-func TestCodexAlphaSearchForwardsCallerScopeToSchedulerAndModelRouter(t *testing.T) {
-	cfg := &proxyconfig.Config{
-		SDKConfig: sdkconfig.SDKConfig{
-			APIKeys: []string{"caller-key-a"},
-		},
-	}
-	server := newTestServerWithConfig(t, cfg)
-	executor := &codexSearchCaptureExecutor{}
-	server.handlers.AuthManager.RegisterExecutor(executor)
-	scheduler := &capturePluginScheduler{}
-	server.handlers.AuthManager.SetPluginScheduler(scheduler)
-	router := &codexSearchModelRouter{
-		response: pluginapi.ModelRouteResponse{
-			Handled:     true,
-			TargetKind:  pluginapi.ModelRouteTargetProvider,
-			Target:      "codex",
-			TargetModel: "gpt-5.6-luna",
-		},
-		handled: true,
-	}
-	server.handlers.SetModelRouterHost(router)
-
-	cred := &auth.Auth{
-		ID:       "codex-caller-scope-auth",
-		Provider: "codex",
-		Status:   auth.StatusActive,
-		Metadata: map[string]any{"access_token": "token-a"},
-	}
-	if _, errRegister := server.handlers.AuthManager.Register(context.Background(), cred); errRegister != nil {
-		t.Fatalf("register Codex auth: %v", errRegister)
-	}
-	registry.GetGlobalRegistry().RegisterClient(cred.ID, cred.Provider, []*registry.ModelInfo{{ID: "gpt-5.6-luna"}})
-	t.Cleanup(func() {
-		registry.GetGlobalRegistry().UnregisterClient(cred.ID)
-	})
-
-	payload := `{"id":"session-1","model":"gpt-5.6-luna","commands":{"search_query":[{"q":"golang"}]}}`
-	wantScope := coresession.CallerScope("caller-key-a")
-	for _, path := range []string{"/v1/alpha/search", "/backend-api/codex/alpha/search"} {
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload))
-		req.Header.Set("Authorization", "Bearer caller-key-a")
-		rr := httptest.NewRecorder()
-		server.engine.ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("%s status = %d, want 200; body=%s", path, rr.Code, rr.Body.String())
-		}
-	}
-
-	if got, want := len(router.requests), 2; got != want {
-		t.Fatalf("model router requests = %d, want %d", got, want)
-	}
-	for i, routeReq := range router.requests {
-		gotScope, _ := routeReq.Metadata[coreexecutor.CallerScopeMetadataKey].(string)
-		if gotScope != wantScope {
-			t.Errorf("model router request %d Metadata[%q] = %q, want %q", i, coreexecutor.CallerScopeMetadataKey, gotScope, wantScope)
-		}
-	}
-
-	pickReqs := scheduler.snapshot()
-	if got, want := len(pickReqs), 2; got != want {
-		t.Fatalf("scheduler pick requests = %d, want %d", got, want)
-	}
-	for i, pickReq := range pickReqs {
-		gotScope, _ := pickReq.Options.Metadata[coreexecutor.CallerScopeMetadataKey].(string)
-		if gotScope != wantScope {
-			t.Errorf("scheduler pick request %d Options.Metadata[%q] = %q, want %q", i, coreexecutor.CallerScopeMetadataKey, gotScope, wantScope)
-		}
-	}
-
-	// Unauthenticated request (no userApiKey on gin.Context) must omit caller_scope.
-	rrUnauth := httptest.NewRecorder()
-	cUnauth, _ := gin.CreateTestContext(rrUnauth)
-	cUnauth.Request = httptest.NewRequest(http.MethodPost, "/v1/alpha/search", strings.NewReader(payload))
-	server.codexAlphaSearch(cUnauth)
-	if rrUnauth.Code != http.StatusOK {
-		t.Fatalf("unauthenticated status = %d, want 200; body=%s", rrUnauth.Code, rrUnauth.Body.String())
-	}
-	if len(router.requests) != 3 {
-		t.Fatalf("model router requests after unauth = %d, want 3", len(router.requests))
-	}
-	if _, exists := router.requests[2].Metadata[coreexecutor.CallerScopeMetadataKey]; exists {
-		t.Errorf("unauthenticated model router request unexpectedly included %q: %#v", coreexecutor.CallerScopeMetadataKey, router.requests[2].Metadata[coreexecutor.CallerScopeMetadataKey])
-	}
-	pickReqs = scheduler.snapshot()
-	if len(pickReqs) != 3 {
-		t.Fatalf("scheduler pick requests after unauth = %d, want 3", len(pickReqs))
-	}
-	if _, exists := pickReqs[2].Options.Metadata[coreexecutor.CallerScopeMetadataKey]; exists {
-		t.Errorf("unauthenticated scheduler pick request unexpectedly included %q: %#v", coreexecutor.CallerScopeMetadataKey, pickReqs[2].Options.Metadata[coreexecutor.CallerScopeMetadataKey])
-	}
 }
 
 func TestCodexAlphaSearchIsolatesSessionAffinityByCallerScope(t *testing.T) {

@@ -122,13 +122,7 @@ func (h *Handler) ListAuthFiles(c *gin.Context) {
 	}
 	nameFilter := strings.TrimSpace(c.Query("name"))
 	authIndexFilter := strings.TrimSpace(c.Query("auth_index"))
-	h.mu.Lock()
-	host := h.pluginHost
-	h.mu.Unlock()
 	quota := authFileQuotaContext{v8: c.GetBool(ConfigV8ContextKey)}
-	if host != nil {
-		quota.pluginIDs = host.QuotaProviderPluginIDs(c.Request.Context())
-	}
 	auths := h.authManager.List()
 	observedAt := time.Now().UTC()
 	cooldownsKnown := !h.authManager.HomeEnabled()
@@ -502,10 +496,7 @@ func (h *Handler) listAuthFilesFromDisk(c *gin.Context, pagination authFilesPagi
 
 // authFileQuotaContext carries request-scoped quota capability data for auth file entries.
 type authFileQuotaContext struct {
-	// pluginIDs maps normalized provider keys to the quota plugin selected for them.
-	// A nil map means no quota plugins are available.
-	pluginIDs map[string]string
-	// v8 hides declarative quota_probe support because v8 only serves plugin quota routes.
+	// v8 gates fields that only the maintained v8 surface exposes.
 	v8 bool
 }
 
@@ -714,13 +705,6 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 	entry["quota"] = quotaObservationPayloadForProvider(auth.Provider, auth.Quota)
 	if modelQuotas := modelQuotaObservationPayload(auth.Provider, auth.ModelStates); len(modelQuotas) > 0 {
 		entry["model_quotas"] = modelQuotas
-	}
-	if pluginID := quota.pluginIDs[strings.ToLower(strings.TrimSpace(auth.Provider))]; pluginID != "" {
-		entry["supports_quota"] = true
-		entry["quota_provider"] = auth.Provider
-		if quota.v8 {
-			entry["quota_plugin_id"] = pluginID
-		}
 	}
 	// Surface a TOS appeal link for operator action when the credential was
 	// deactivated by an Antigravity TOS_VIOLATION (issue #7515). Only exposed on

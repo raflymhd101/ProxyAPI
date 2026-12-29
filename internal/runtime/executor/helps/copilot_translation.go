@@ -16,9 +16,9 @@ import (
 )
 
 // These are standard Responses conversions, not Codex wire defaults. Only a
-// Copilot attempt selects them; SDK and plugin capability discovery stays unchanged.
+// Copilot attempt selects them; SDK capability discovery stays unchanged.
 var copilotResponses = func() *translator.Registry {
-	r := translator.NewRegistryWithDefaultPluginHooks()
+	r := translator.NewRegistry()
 	for _, pair := range []struct {
 		source  translator.Format
 		request translator.RequestTransform

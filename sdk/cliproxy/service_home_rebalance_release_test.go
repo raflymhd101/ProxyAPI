@@ -3,7 +3,6 @@ package cliproxy
 import (
 	"context"
 	"errors"
-	"fmt"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -12,15 +11,13 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
-	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
 )
 
 func TestServiceRebalanceReleaseOwnershipAcrossCancellation(t *testing.T) {
 	for _, mode := range []string{"success", "shutdown", "replacement"} {
-		for _, pluginFinalization := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/plugins=%v", mode, pluginFinalization), func(t *testing.T) {
+		{
+			t.Run(mode, func(t *testing.T) {
 				source := newRebalanceAdmissionHome(t, false)
 				target := newRebalanceAdmissionHome(t, false)
 				ack := make(chan struct{})
@@ -43,12 +40,6 @@ func TestServiceRebalanceReleaseOwnershipAcrossCancellation(t *testing.T) {
 				service := newRegistryTestService(t, source.listener)
 				service.cfg.Home.DisableClusterDiscovery = false
 				service.cfg.Home.NodeID = "source-node"
-				finalizing := make(chan context.Context, 1)
-				service.homePluginDeleteTask = func(ctx context.Context, _ *config.Config, _ home.PluginTask) homeplugins.SyncReport {
-					finalizing <- ctx
-					<-ctx.Done()
-					return homeplugins.SyncReport{Task: "delete", Error: ctx.Err().Error()}
-				}
 				ctx, cancel := context.WithCancel(context.Background())
 				var canceledBySupervisor atomic.Int32
 				service.runCancel = func() { canceledBySupervisor.Add(1); cancel() }
@@ -104,12 +95,6 @@ func TestServiceRebalanceReleaseOwnershipAcrossCancellation(t *testing.T) {
 				}()
 				t.Cleanup(client.Close)
 				awaitRebalanceEvent(t, source.issued)
-				if pluginFinalization {
-					source.pluginTasks.Store(true)
-					source.configUpdates <- "credential-concurrency:\n  lifecycle-config-revision: 2\n  cpa-heartbeat-timeout: 10s\n  cpa-cancel-bound: 5s\n"
-					awaitRebalanceEvent(t, finalizing)
-					source.pluginTasks.Store(false)
-				}
 				close(source.migrate)
 				deadline := time.NewTimer(5 * time.Second)
 				defer deadline.Stop()
